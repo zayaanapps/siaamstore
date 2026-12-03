@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Home,
   ShoppingCart,
@@ -107,8 +108,9 @@ export function DokanStoreMainApp() {
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('');
   const [discountInput, setDiscountInput] = useState<string>('');
 
-  // Status Banner
+  // Status Banner & Logout Confirm Modal
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState<boolean>(false);
 
   // Home Quick Give Credit / Receive Payment Modal
   const [quickModalType, setQuickModalType] = useState<
@@ -558,12 +560,10 @@ export function DokanStoreMainApp() {
 
               <button
                 type="button"
-                onClick={() => {
-                  void vaultAccessService.signOutVaultAndFirebase();
-                  setCurrentAccount(null);
-                }}
+                onClick={() => setShowLogoutConfirm(true)}
                 className="p-2 rounded-xl bg-white/15 hover:bg-red-500/80 border border-white/25 text-white transition cursor-pointer"
-                title="Sign Out"
+                title={isBengali ? 'লগআউট' : 'Log Out'}
+                aria-label={isBengali ? 'লগআউট' : 'Log Out'}
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -1138,6 +1138,71 @@ export function DokanStoreMainApp() {
         )}
         <OfflineIndicator isBengali={isBengali} />
       </motion.div>
+
+      {/* Header Logout Confirmation Modal */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {showLogoutConfirm && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.13 }}
+                className="fixed inset-0 z-[100] h-[100dvh] w-screen bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-hidden"
+                onClick={() => setShowLogoutConfirm(false)}
+                role="dialog"
+                aria-modal="true"
+                aria-label={isBengali ? 'লগআউট নিশ্চিত করুন' : 'Confirm Log Out'}
+              >
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.98, y: 6 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.98, y: 4 }}
+                  transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+                  className="w-full max-w-sm max-h-[calc(100dvh-32px)] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-[#CBEAD9] dark:border-slate-700 p-6 shadow-2xl text-center space-y-4"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="mx-auto w-12 h-12 rounded-2xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/60 text-red-600 dark:text-red-400 flex items-center justify-center">
+                    <LogOut className="w-6 h-6" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-base font-black text-slate-900 dark:text-white">
+                      {isBengali ? 'লগআউট করবেন?' : 'Log Out?'}
+                    </h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {isBengali
+                        ? 'আপনি কি আপনার অ্যাকাউন্ট থেকে লগআউট করতে চান? পুনরায় প্রবেশ করতে আবার লগইন করতে হবে।'
+                        : 'Are you sure you want to log out? You will need to sign in again to access the store.'}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowLogoutConfirm(false)}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors"
+                    >
+                      {isBengali ? 'বাতিল' : 'Cancel'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowLogoutConfirm(false);
+                        void vaultAccessService.signOutVaultAndFirebase();
+                        setCurrentAccount(null);
+                      }}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>{isBengali ? 'লগআউট' : 'Log Out'}</span>
+                    </button>
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
     </div>
   );
 }
