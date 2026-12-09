@@ -412,6 +412,25 @@ export const BarcodePrintView: React.FC<BarcodePrintViewProps> = ({
   const [customRows, setCustomRows] = useState<number>(6);
   const [customColsText, setCustomColsText] = useState<string>('2');
   const [customRowsText, setCustomRowsText] = useState<string>('6');
+
+  const applyCustomGrid = () => {
+    const parsedCols = parseInt(customColsText, 10);
+    const parsedRows = parseInt(customRowsText, 10);
+    const nextCols = Math.min(
+      8,
+      Math.max(1, Number.isNaN(parsedCols) ? customCols || 1 : parsedCols)
+    );
+    const nextRows = Math.min(
+      16,
+      Math.max(1, Number.isNaN(parsedRows) ? customRows || 1 : parsedRows)
+    );
+    setCustomCols(nextCols);
+    setCustomRows(nextRows);
+    setCustomColsText(String(nextCols));
+    setCustomRowsText(String(nextRows));
+    setLayoutPresetId('custom');
+    setPreviewPage(1);
+  };
   const [showStoreName, setShowStoreName] = useState(true);
   const [showPrice, setShowPrice] = useState(true);
   const [showCutGuides, setShowCutGuides] = useState(true);
@@ -1055,15 +1074,13 @@ export const BarcodePrintView: React.FC<BarcodePrintViewProps> = ({
               })}
             </select>
 
-            {/* Option 2: Custom Columns × Rows Grid */}
-            <div
-              onClick={() => {
-                if (layoutPresetId !== 'custom') {
-                  setLayoutPresetId('custom');
-                  setPreviewPage(1);
-                }
+            {/* Option 2: Custom Columns × Rows Grid with Go/Submit Button */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                applyCustomGrid();
               }}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-extrabold border transition cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-extrabold border transition ${
                 layoutPresetId === 'custom'
                   ? 'bg-[#00965E] text-white border-[#007A4C] shadow-2xs'
                   : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#00965E]/60'
@@ -1077,28 +1094,7 @@ export const BarcodePrintView: React.FC<BarcodePrintViewProps> = ({
                 inputMode="numeric"
                 aria-label={isBengali ? 'কলাম সংখ্যা' : 'Columns count'}
                 value={customColsText}
-                onFocus={() => {
-                  setLayoutPresetId('custom');
-                  setPreviewPage(1);
-                }}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setCustomColsText(val);
-                  const parsed = parseInt(val, 10);
-                  if (!Number.isNaN(parsed)) {
-                    setCustomCols(Math.min(8, Math.max(1, parsed)));
-                    setLayoutPresetId('custom');
-                    setPreviewPage(1);
-                  }
-                }}
-                onBlur={() => {
-                  const clamped = Math.min(
-                    8,
-                    Math.max(1, parseInt(customColsText, 10) || customCols || 1)
-                  );
-                  setCustomCols(clamped);
-                  setCustomColsText(String(clamped));
-                }}
+                onChange={(e) => setCustomColsText(e.target.value)}
                 className={`w-10 px-1 py-0.5 rounded text-center text-[11px] font-black focus:outline-none ${
                   layoutPresetId === 'custom'
                     ? 'bg-white text-slate-900'
@@ -1113,35 +1109,24 @@ export const BarcodePrintView: React.FC<BarcodePrintViewProps> = ({
                 inputMode="numeric"
                 aria-label={isBengali ? 'সারি সংখ্যা' : 'Rows count'}
                 value={customRowsText}
-                onFocus={() => {
-                  setLayoutPresetId('custom');
-                  setPreviewPage(1);
-                }}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setCustomRowsText(val);
-                  const parsed = parseInt(val, 10);
-                  if (!Number.isNaN(parsed)) {
-                    setCustomRows(Math.min(16, Math.max(1, parsed)));
-                    setLayoutPresetId('custom');
-                    setPreviewPage(1);
-                  }
-                }}
-                onBlur={() => {
-                  const clamped = Math.min(
-                    16,
-                    Math.max(1, parseInt(customRowsText, 10) || customRows || 1)
-                  );
-                  setCustomRows(clamped);
-                  setCustomRowsText(String(clamped));
-                }}
+                onChange={(e) => setCustomRowsText(e.target.value)}
                 className={`w-10 px-1 py-0.5 rounded text-center text-[11px] font-black focus:outline-none ${
                   layoutPresetId === 'custom'
                     ? 'bg-white text-slate-900'
                     : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white'
                 }`}
               />
-            </div>
+              <button
+                type="submit"
+                className={`ml-0.5 px-2 py-0.5 rounded text-[11px] font-black cursor-pointer transition ${
+                  layoutPresetId === 'custom'
+                    ? 'bg-white text-[#007A4C] hover:bg-emerald-50'
+                    : 'bg-[#00965E] text-white hover:bg-[#057A50]'
+                }`}
+              >
+                {isBengali ? 'প্রয়োগ' : 'Go'}
+              </button>
+            </form>
           </div>
 
           {/* Toggle Chips */}
