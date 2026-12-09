@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Home,
@@ -57,8 +57,16 @@ export function DokanStoreMainApp() {
   // Navigation & UI Preferences
   const [selectedTab, setSelectedTab] = useState<MainNavTab>(MainNavTab.HOME);
   const [tabResetKey, setTabResetKey] = useState<number>(0);
+  const [pendingSalesLaunchMode, setPendingSalesLaunchMode] = useState<
+    'DEFAULT' | 'MANUAL' | 'BARCODE'
+  >('DEFAULT');
+
+  const handleConsumeSalesLaunchMode = useCallback(() => {
+    setPendingSalesLaunchMode('DEFAULT');
+  }, []);
 
   const handleSelectMainTab = (nextTab: MainNavTab) => {
+    setPendingSalesLaunchMode('DEFAULT');
     if (nextTab === selectedTab) {
       setTabResetKey((k) => k + 1);
     } else {
@@ -625,7 +633,16 @@ export function DokanStoreMainApp() {
                   customers={customers}
                   strings={strings}
                   language={language}
-                  onNavigateToSell={() => handleSelectMainTab(MainNavTab.SALES)}
+                  onNavigateToSell={() => {
+                    setPendingSalesLaunchMode('MANUAL');
+                    setSelectedTab(MainNavTab.SALES);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  onNavigateToBarcodeSell={() => {
+                    setPendingSalesLaunchMode('BARCODE');
+                    setSelectedTab(MainNavTab.SALES);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
               onQuickRestock={async (product) => {
                 if (!repoRef.current) return;
                 await repoRef.current.adjustProductStock(
@@ -666,6 +683,8 @@ export function DokanStoreMainApp() {
               discountInput={discountInput}
               strings={strings}
               language={language}
+              launchMode={pendingSalesLaunchMode}
+              onConsumeLaunchMode={handleConsumeSalesLaunchMode}
               onAddToCart={handleAddToCart}
               onUpdateQty={handleUpdateCartQty}
               onUpdateUnit={handleUpdateCartUnit}

@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import {
   Search,
   Plus,
@@ -54,6 +54,7 @@ import {
   resolveCanonicalBarcodesForProducts,
   sanitizeBarcodeAscii,
 } from '../utils/barcodeGenerator';
+import { NewSaleLauncherCard } from './NewSaleLauncherCard';
 
 type SalesSubScreen =
   | 'OVERVIEW'
@@ -111,6 +112,8 @@ interface SalesPosViewProps {
     notes: string
   ) => Promise<void>;
   onReturnOrVoidSale: (saleTx: StoreTransaction) => Promise<void>;
+  launchMode?: 'DEFAULT' | 'MANUAL' | 'BARCODE';
+  onConsumeLaunchMode?: () => void;
 }
 
 const AVAILABLE_UNITS = ['pcs', 'kg', 'gm', 'ltr', 'box'];
@@ -133,10 +136,14 @@ export const SalesPosView: React.FC<SalesPosViewProps> = ({
   onDiscountChange,
   onCheckout,
   onReturnOrVoidSale,
+  launchMode = 'DEFAULT',
+  onConsumeLaunchMode,
 }) => {
   const isBengali = language === AppLanguage.BENGALI;
   const [subScreen, setSubScreen] = useState<SalesSubScreen>(
-    cart.length > 0 ? 'NEW_SALE' : 'OVERVIEW'
+    launchMode === 'BARCODE' || launchMode === 'MANUAL' || cart.length > 0
+      ? 'NEW_SALE'
+      : 'OVERVIEW'
   );
 
   // POS Workspace state (automatically side-by-side SPLIT on laptop/desktop >= 1024px, unchanged PRODUCTS view on smartphone/mobile)
@@ -176,7 +183,31 @@ export const SalesPosView: React.FC<SalesPosViewProps> = ({
     null
   );
   const [showVoidConfirm, setShowVoidConfirm] = useState(false);
-  const [showBarcodeScanner, setShowBarcodeScanner] = useState(false);
+  const [showBarcodeScanner, setShowBarcodeScanner] = useState(
+    launchMode === 'BARCODE'
+  );
+
+  useEffect(() => {
+    if (launchMode === 'BARCODE') {
+      setWorkspaceView(
+        typeof window !== 'undefined' && window.innerWidth >= 1024
+          ? 'SPLIT'
+          : 'PRODUCTS'
+      );
+      setSubScreen('NEW_SALE');
+      setShowBarcodeScanner(true);
+      onConsumeLaunchMode?.();
+    } else if (launchMode === 'MANUAL') {
+      setWorkspaceView(
+        typeof window !== 'undefined' && window.innerWidth >= 1024
+          ? 'SPLIT'
+          : 'PRODUCTS'
+      );
+      setSubScreen('NEW_SALE');
+      setShowBarcodeScanner(false);
+      onConsumeLaunchMode?.();
+    }
+  }, [launchMode, onConsumeLaunchMode]);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const cartSectionRef = useRef<HTMLDivElement | null>(null);
@@ -2425,41 +2456,28 @@ export const SalesPosView: React.FC<SalesPosViewProps> = ({
         </div>
       )}
 
-      {/* Primary New Sale & Barcode Scan Buttons */}
-      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-        <button
-          type="button"
-          onClick={() => {
-            setWorkspaceView(
-              typeof window !== 'undefined' && window.innerWidth >= 1024
-                ? 'SPLIT'
-                : 'PRODUCTS'
-            );
-            setSubScreen('NEW_SALE');
-          }}
-          className="sm:col-span-8 h-[54px] rounded-[16px] bg-[#00B368] hover:bg-[#059658] border-[1.5px] border-[#34D399]/60 text-white font-bold text-[17px] shadow-md flex items-center justify-center gap-2.5 transition cursor-pointer"
-        >
-          <ShoppingCart className="w-5 h-5" />
-          <span>{strings.quickNewSale}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setWorkspaceView(
-              typeof window !== 'undefined' && window.innerWidth >= 1024
-                ? 'SPLIT'
-                : 'PRODUCTS'
-            );
-            setSubScreen('NEW_SALE');
-            setShowBarcodeScanner(true);
-          }}
-          className="sm:col-span-4 h-[54px] rounded-[16px] bg-white dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-slate-700 border-2 border-[#00965E] text-[#00965E] dark:text-[#34D399] font-extrabold text-[15px] shadow-xs flex items-center justify-center gap-2 transition cursor-pointer"
-        >
-          <ScanBarcode className="w-5 h-5" />
-          <span>{isBengali ? 'বারকোড স্ক্যান' : 'Scan Barcode'}</span>
-        </button>
-      </div>
+      {/* Compact New Sale Header + Manual / Barcode Left & Right Options (100% Width) */}
+      <NewSaleLauncherCard
+        title={strings.quickNewSale}
+        language={language}
+        onManualClick={() => {
+          setWorkspaceView(
+            typeof window !== 'undefined' && window.innerWidth >= 1024
+              ? 'SPLIT'
+              : 'PRODUCTS'
+          );
+          setSubScreen('NEW_SALE');
+        }}
+        onBarcodeClick={() => {
+          setWorkspaceView(
+            typeof window !== 'undefined' && window.innerWidth >= 1024
+              ? 'SPLIT'
+              : 'PRODUCTS'
+          );
+          setSubScreen('NEW_SALE');
+          setShowBarcodeScanner(true);
+        }}
+      />
 
       {/* Filter & Search Past Sales: Today | This Week | This Month | This Year | All */}
       <div className="space-y-2.5">

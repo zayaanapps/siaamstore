@@ -22,6 +22,7 @@ import {
   isProductLowStock,
 } from '../types/dokan';
 import { DokanTranslations } from '../i18n/strings';
+import { NewSaleLauncherCard } from './NewSaleLauncherCard';
 
 interface HomeDashboardViewProps {
   stats: DailyStats;
@@ -30,6 +31,7 @@ interface HomeDashboardViewProps {
   strings: DokanTranslations;
   language: AppLanguage;
   onNavigateToSell: () => void;
+  onNavigateToBarcodeSell: () => void;
   onQuickRestock: (product: Product) => void;
   onGiveCredit: () => void;
   onGetPayment: () => void;
@@ -42,6 +44,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   strings,
   language,
   onNavigateToSell,
+  onNavigateToBarcodeSell,
   onQuickRestock,
   onGiveCredit,
   onGetPayment,
@@ -107,15 +110,13 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
           </div>
         </div>
 
-        {/* Primary Action Button: New Sale */}
-        <button
-          type="button"
-          onClick={onNavigateToSell}
-          className="w-full h-[54px] rounded-[16px] bg-[#00B368] hover:bg-[#059658] active:scale-[0.99] text-white font-bold text-[17px] border-[1.5px] border-[#34D399]/60 shadow-md flex items-center justify-center gap-2.5 transition cursor-pointer"
-        >
-          <ShoppingCart className="w-5 h-5" />
-          <span>{strings.quickNewSale}</span>
-        </button>
+        {/* Primary Action Card: Compact New Sale Header + Manual / Barcode */}
+        <NewSaleLauncherCard
+          title={strings.quickNewSale}
+          language={language}
+          onManualClick={onNavigateToSell}
+          onBarcodeClick={onNavigateToBarcodeSell}
+        />
 
         {/* Secondary Action Buttons Row: + Gave credit | + Got payment */}
         <div className="grid grid-cols-2 gap-3">
