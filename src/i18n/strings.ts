@@ -143,7 +143,7 @@ export function stringsFor(language: AppLanguage): DokanTranslations {
       menuBusinessReportsSub: 'মোট বিক্রি, লাভ-ক্ষতি ও সেরা বিক্রীত পণ্যের বিবরণ',
       menuDueReports: 'বাকির রিপোর্ট',
       menuDueReportsSub: 'কাস্টমারদের বাকির খাতা ও কালেকশন রিপোর্ট',
-      menuBarcodePrint: 'বারকোড প্রিন্ট (A4 PDF)',
+      menuBarcodePrint: 'পণ্যের বারকোড',
       menuBarcodePrintSub: 'সকল পণ্যের জন্য মোবাইল-স্ক্যানযোগ্য A4 বারকোড শিট তৈরি করুন',
 
       menuBackup: 'ফায়ারবেস সিঙ্ক ও ডাটা ব্যাকআপ',
@@ -229,7 +229,7 @@ export function stringsFor(language: AppLanguage): DokanTranslations {
     menuBusinessReportsSub: 'Total sales, net profit & top-selling items',
     menuDueReports: 'Due Reports',
     menuDueReportsSub: 'Customer dues, collections & defaulters',
-    menuBarcodePrint: 'Print Barcodes (A4 PDF)',
+    menuBarcodePrint: 'Products Barcode',
     menuBarcodePrintSub: 'Scannable A4 barcode sheets for iOS & Android cameras',
 
     menuBackup: 'Firebase Sync & Data Backup',

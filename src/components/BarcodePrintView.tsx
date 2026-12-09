@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { jsPDF } from 'jspdf';
 import {
   ArrowLeft,
+  ArrowRight,
   Barcode,
   Check,
   CheckSquare,
@@ -9,15 +10,23 @@ import {
   ChevronRight,
   Eye,
   FileDown,
+  Files,
   Grid2x2,
+  Layers,
   ListChecks,
   Minus,
+  PackageCheck,
   Plus,
   Printer,
   RotateCcw,
+  ScanLine,
+  Scissors,
   Search,
-  Smartphone,
+  SlidersHorizontal,
   Square,
+  Store,
+  Tag,
+  Tags,
   X,
 } from 'lucide-react';
 import {
@@ -938,247 +947,328 @@ export const BarcodePrintView: React.FC<BarcodePrintViewProps> = ({
   return (
     <div className="max-w-4xl lg:max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 pt-3 pb-10 space-y-3">
       {/* Header Bar */}
-      <div className="bg-white dark:bg-slate-800 rounded-2xl border-[1.5px] border-[#CBEAD9] dark:border-slate-700 p-3.5 sm:p-4 shadow-2xs space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={onBack}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-slate-900 border border-emerald-200 dark:border-slate-700 text-xs font-bold text-[#00965E] hover:border-[#00965E] cursor-pointer shrink-0"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>{isBengali ? 'টুলস' : 'Back'}</span>
-            </button>
-
-            <div className="w-9 h-9 rounded-xl bg-[#00965E] text-white flex items-center justify-center shrink-0 shadow-2xs">
-              <Barcode className="w-5 h-5" />
-            </div>
-
-            <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight truncate">
-                {strings.menuBarcodePrint}
-              </h1>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
-                {strings.menuBarcodePrintSub}
-              </p>
-            </div>
-          </div>
-
-          {/* Primary A4 PDF Download & Direct Print Buttons */}
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <button
-              type="button"
-              disabled={printableLabels.length === 0}
-              onClick={handlePrintA4}
-              className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>{isBengali ? 'প্রিন্ট (A4)' : 'Print A4'}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={printableLabels.length === 0 || isGeneratingPdf}
-              onClick={handleDownloadA4Pdf}
-              className="flex-1 sm:flex-initial px-4 py-2 rounded-xl bg-[#00965E] hover:bg-[#057A50] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
-            >
-              <FileDown className="w-4 h-4" />
-              <span>
-                {isGeneratingPdf
-                  ? isBengali
-                    ? 'তৈরি হচ্ছে...'
-                    : 'Generating...'
-                  : isBengali
-                  ? 'A4 PDF ডাউনলোড'
-                  : 'Download A4 PDF'}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {/* Summary KPI Strip */}
-        <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
-          <div className="px-2.5 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-[#CBEAD9] dark:border-emerald-800/70">
-            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">
-              {isBengali ? 'নির্বাচিত পণ্য' : 'Selected Products'}
-            </span>
-            <span className="text-sm font-black text-[#00965E] dark:text-[#34D399]">
-              {toBengaliDigits(selectedProductCount, language)} /{' '}
-              {toBengaliDigits(sortedProducts.length, language)}
-            </span>
-          </div>
-          <div className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700">
-            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">
-              {isBengali ? 'মোট বারকোড লেবেল' : 'Total Labels'}
-            </span>
-            <span className="text-sm font-black text-slate-900 dark:text-white">
-              {toBengaliDigits(printableLabels.length, language)}
-            </span>
-          </div>
-          <div className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700">
-            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">
-              {isBengali ? 'মোট A4 পাতা' : 'A4 Pages'}
-            </span>
-            <span className="text-sm font-black text-slate-900 dark:text-white">
-              {toBengaliDigits(pages.length, language)}
-            </span>
-          </div>
-        </div>
-
-        {/* Layout Preset + Label Display Options */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-700">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400 inline-flex items-center gap-1 mr-0.5">
-              <Grid2x2 className="w-3.5 h-3.5 text-[#00965E]" />
-              <span>{isBengali ? 'A4 গ্রিড:' : 'A4 Grid:'}</span>
-            </span>
-
-            {/* Option 1: Select Grid (all existing presets) */}
-            <select
-              aria-label={isBengali ? 'গ্রিড বাছাই করুন' : 'Select Grid'}
-              value={layoutPresetId === 'custom' ? '__select__' : layoutPresetId}
-              onChange={(e) => {
-                const next = e.target.value;
-                if (next !== '__select__') {
-                  setLayoutPresetId(next as FixedLayoutPresetId);
-                  setPreviewPage(1);
-                }
-              }}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition cursor-pointer focus:outline-none ${
-                layoutPresetId !== 'custom'
-                  ? 'bg-[#00965E] text-white border-[#007A4C] shadow-2xs'
-                  : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#00965E]/60'
-              }`}
-            >
-              {layoutPresetId === 'custom' && (
-                <option
-                  value="__select__"
-                  className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white"
-                >
-                  {isBengali ? 'গ্রিড বাছাই করুন' : 'Select Grid'}
-                </option>
-              )}
-              {(
-                ['1x5', '1x7', '1x10', '2x5', '3x7', '4x9'] as FixedLayoutPresetId[]
-              ).map((pid) => {
-                const item = LAYOUT_PRESETS[pid];
-                return (
-                  <option
-                    key={pid}
-                    value={pid}
-                    className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white"
-                  >
-                    {isBengali ? item.labelBn : item.labelEn}
-                  </option>
-                );
-              })}
-            </select>
-
-            {/* Option 2: Custom Columns × Rows Grid with Go/Submit Button */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                applyCustomGrid();
-              }}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-extrabold border transition ${
-                layoutPresetId === 'custom'
-                  ? 'bg-[#00965E] text-white border-[#007A4C] shadow-2xs'
-                  : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#00965E]/60'
-              }`}
-            >
-              <span>{isBengali ? 'কাস্টম:' : 'Custom:'}</span>
-              <input
-                type="number"
-                min={1}
-                max={8}
-                inputMode="numeric"
-                aria-label={isBengali ? 'কলাম সংখ্যা' : 'Columns count'}
-                value={customColsText}
-                onChange={(e) => setCustomColsText(e.target.value)}
-                className={`w-10 px-1 py-0.5 rounded text-center text-[11px] font-black focus:outline-none ${
-                  layoutPresetId === 'custom'
-                    ? 'bg-white text-slate-900'
-                    : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white'
-                }`}
-              />
-              <span className="font-black">×</span>
-              <input
-                type="number"
-                min={1}
-                max={16}
-                inputMode="numeric"
-                aria-label={isBengali ? 'সারি সংখ্যা' : 'Rows count'}
-                value={customRowsText}
-                onChange={(e) => setCustomRowsText(e.target.value)}
-                className={`w-10 px-1 py-0.5 rounded text-center text-[11px] font-black focus:outline-none ${
-                  layoutPresetId === 'custom'
-                    ? 'bg-white text-slate-900'
-                    : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white'
-                }`}
-              />
+      <div className="bg-white dark:bg-slate-800 rounded-2xl border-[1.5px] border-[#9FD9BC] dark:border-slate-700 shadow-sm overflow-hidden">
+        {/* Decorated Top Title & Primary Actions Band */}
+        <div className="p-3.5 sm:p-4 bg-gradient-to-r from-emerald-50/85 via-white to-teal-50/60 dark:from-slate-800 dark:via-slate-800 dark:to-slate-800/90 border-b border-[#D5EFE1] dark:border-slate-700 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
               <button
-                type="submit"
-                className={`ml-0.5 px-2 py-0.5 rounded text-[11px] font-black cursor-pointer transition ${
-                  layoutPresetId === 'custom'
-                    ? 'bg-white text-[#007A4C] hover:bg-emerald-50'
-                    : 'bg-[#00965E] text-white hover:bg-[#057A50]'
-                }`}
-              >
-                {isBengali ? 'প্রয়োগ' : 'Go'}
-              </button>
-            </form>
-          </div>
-
-          {/* Toggle Chips */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                [
-                  showPrice,
-                  () => setShowPrice((v) => !v),
-                  isBengali ? 'দাম (৳)' : 'Price (৳)',
-                ],
-                [
-                  showStoreName,
-                  () => setShowStoreName((v) => !v),
-                  isBengali ? 'দোকানের নাম' : 'Store Name',
-                ],
-                [
-                  showCutGuides,
-                  () => setShowCutGuides((v) => !v),
-                  isBengali ? 'কাটার দাগ' : 'Cut Lines',
-                ],
-              ] as const
-            ).map(([enabled, toggle, label], idx) => (
-              <button
-                key={idx}
                 type="button"
-                onClick={toggle}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 cursor-pointer transition ${
-                  enabled
-                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-[#00965E] text-[#00965E] dark:text-emerald-300'
-                    : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500'
-                }`}
+                onClick={onBack}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border-[1.5px] border-[#B7E4CC] dark:border-slate-700 text-xs font-extrabold text-[#00965E] hover:border-[#00965E] shadow-2xs cursor-pointer shrink-0 transition"
               >
-                {enabled ? (
-                  <Check className="w-3 h-3" />
-                ) : (
-                  <Square className="w-3 h-3" />
-                )}
-                <span>{label}</span>
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{isBengali ? 'টুলস' : 'Back'}</span>
               </button>
-            ))}
+
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#00965E] to-[#047857] border border-emerald-400/50 text-white flex items-center justify-center shrink-0 shadow-sm">
+                <Barcode className="w-5 h-5" />
+              </div>
+
+              <div className="min-w-0">
+                <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight truncate">
+                  {strings.menuBarcodePrint}
+                </h1>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                  {strings.menuBarcodePrintSub}
+                </p>
+              </div>
+            </div>
+
+            {/* Primary A4 PDF Download & Direct Print Buttons */}
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                disabled={printableLabels.length === 0}
+                onClick={handlePrintA4}
+                className="flex-1 sm:flex-initial px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-700 border-[1.5px] border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-2xs disabled:opacity-50 cursor-pointer transition"
+              >
+                <Printer className="w-4 h-4 text-[#00965E]" />
+                <span>{isBengali ? 'প্রিন্ট (A4)' : 'Print A4'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={printableLabels.length === 0 || isGeneratingPdf}
+                onClick={handleDownloadA4Pdf}
+                className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#00965E] to-[#047857] hover:from-[#057A50] hover:to-[#065F46] border-[1.5px] border-[#007A4C] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer transition"
+              >
+                <FileDown className="w-4 h-4" />
+                <span>
+                  {isGeneratingPdf
+                    ? isBengali
+                      ? 'তৈরি হচ্ছে...'
+                      : 'Generating...'
+                    : isBengali
+                    ? 'A4 PDF ডাউনলোড'
+                    : 'Download A4 PDF'}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Camera Scannability Note */}
-        <div className="px-3 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 flex items-center gap-2 text-[11px] font-semibold text-[#064E3B] dark:text-emerald-200">
-          <Smartphone className="w-4 h-4 text-[#00965E] shrink-0" />
-          <span>
-            {isBengali
-              ? 'Code 128 ভেক্টর বারকোড ও পর্যাপ্ত ফাঁকা বর্ডার (Quiet Zone) দিয়ে তৈরি — iOS, Android ও যেকোনো মোবাইল ক্যামেরা/POS স্ক্যানারে নিখুঁতভাবে স্ক্যান হবে।'
-              : 'Generated with crisp vector Code 128 bars & full quiet zones — scans accurately with iOS, Android & any mobile barcode camera or POS scanner.'}
-          </span>
+        <div className="p-3.5 sm:p-4 space-y-3">
+          {/* Summary KPI Strip — Iconed & Bordered */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="px-2.5 py-2 rounded-xl bg-emerald-50/75 dark:bg-emerald-950/35 border-[1.5px] border-[#B7E4CC] dark:border-emerald-800/75 shadow-2xs flex flex-col justify-between gap-1">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] sm:text-[11px] font-bold text-slate-600 dark:text-slate-300 leading-tight">
+                  {isBengali ? 'নির্বাচিত পণ্য' : 'Selected Products'}
+                </span>
+                <span className="w-6 h-6 rounded-lg bg-white dark:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-700 text-[#00965E] dark:text-emerald-300 flex items-center justify-center shrink-0">
+                  <PackageCheck className="w-3.5 h-3.5" />
+                </span>
+              </div>
+              <span className="text-sm sm:text-base font-black text-[#00965E] dark:text-[#34D399] tabular-nums">
+                {toBengaliDigits(selectedProductCount, language)} /{' '}
+                {toBengaliDigits(sortedProducts.length, language)}
+              </span>
+            </div>
+
+            <div className="px-2.5 py-2 rounded-xl bg-teal-50/50 dark:bg-teal-950/25 border-[1.5px] border-teal-200 dark:border-teal-800/70 shadow-2xs flex flex-col justify-between gap-1">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] sm:text-[11px] font-bold text-slate-600 dark:text-slate-300 leading-tight">
+                  {isBengali ? 'মোট বারকোড লেবেল' : 'Total Labels'}
+                </span>
+                <span className="w-6 h-6 rounded-lg bg-white dark:bg-teal-900/60 border border-teal-200 dark:border-teal-700 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
+                  <Tags className="w-3.5 h-3.5" />
+                </span>
+              </div>
+              <span className="text-sm sm:text-base font-black text-slate-900 dark:text-white tabular-nums">
+                {toBengaliDigits(printableLabels.length, language)}
+              </span>
+            </div>
+
+            <div className="px-2.5 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-900/60 border-[1.5px] border-slate-200 dark:border-slate-700 shadow-2xs flex flex-col justify-between gap-1">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] sm:text-[11px] font-bold text-slate-600 dark:text-slate-300 leading-tight">
+                  {isBengali ? 'মোট A4 পাতা' : 'A4 Pages'}
+                </span>
+                <span className="w-6 h-6 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                  <Files className="w-3.5 h-3.5" />
+                </span>
+              </div>
+              <span className="text-sm sm:text-base font-black text-slate-900 dark:text-white tabular-nums">
+                {toBengaliDigits(pages.length, language)}
+              </span>
+            </div>
+          </div>
+
+          {/* Layout Preset + Label Display Options — Bordered & Iconed Sub-Panels */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+            {/* A4 Grid Configuration Panel */}
+            <div className="lg:col-span-7 rounded-xl border-[1.5px] border-[#CBEAD9] dark:border-slate-700 bg-emerald-50/35 dark:bg-slate-900/45 p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
+                  <span className="w-5 h-5 rounded-md bg-white dark:bg-slate-800 border border-[#B7E4CC] dark:border-slate-600 text-[#00965E] flex items-center justify-center">
+                    <Grid2x2 className="w-3 h-3" />
+                  </span>
+                  <span>{isBengali ? 'A4 গ্রিড লেআউট' : 'A4 Grid Layout'}</span>
+                </span>
+                <span className="text-[10.5px] font-bold text-[#047857] dark:text-emerald-300 tabular-nums">
+                  {isBengali ? preset.labelBn : preset.labelEn}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Option 1: Select Grid (all existing presets) */}
+                <div
+                  className={`inline-flex items-center gap-1.5 pl-2 pr-1 py-1 rounded-lg border-[1.5px] transition ${
+                    layoutPresetId !== 'custom'
+                      ? 'bg-[#00965E] text-white border-[#007A4C] shadow-2xs'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-600 hover:border-[#00965E]/60'
+                  }`}
+                >
+                  <Layers
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      layoutPresetId !== 'custom'
+                        ? 'text-emerald-100'
+                        : 'text-[#00965E]'
+                    }`}
+                  />
+                  <select
+                    aria-label={isBengali ? 'গ্রিড বাছাই করুন' : 'Select Grid'}
+                    value={
+                      layoutPresetId === 'custom' ? '__select__' : layoutPresetId
+                    }
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      if (next !== '__select__') {
+                        setLayoutPresetId(next as FixedLayoutPresetId);
+                        setPreviewPage(1);
+                      }
+                    }}
+                    className="bg-transparent pr-1.5 text-[11px] font-extrabold cursor-pointer focus:outline-none"
+                  >
+                    {layoutPresetId === 'custom' && (
+                      <option
+                        value="__select__"
+                        className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white"
+                      >
+                        {isBengali ? 'গ্রিড বাছাই করুন' : 'Select Grid'}
+                      </option>
+                    )}
+                    {(
+                      [
+                        '1x5',
+                        '1x7',
+                        '1x10',
+                        '2x5',
+                        '3x7',
+                        '4x9',
+                      ] as FixedLayoutPresetId[]
+                    ).map((pid) => {
+                      const item = LAYOUT_PRESETS[pid];
+                      return (
+                        <option
+                          key={pid}
+                          value={pid}
+                          className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white"
+                        >
+                          {isBengali ? item.labelBn : item.labelEn}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                {/* Option 2: Custom Columns × Rows Grid with Go/Submit Button */}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    applyCustomGrid();
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-extrabold border-[1.5px] transition ${
+                    layoutPresetId === 'custom'
+                      ? 'bg-[#00965E] text-white border-[#007A4C] shadow-2xs'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-600 hover:border-[#00965E]/60'
+                  }`}
+                >
+                  <SlidersHorizontal
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      layoutPresetId === 'custom'
+                        ? 'text-emerald-100'
+                        : 'text-[#00965E]'
+                    }`}
+                  />
+                  <span>{isBengali ? 'কাস্টম:' : 'Custom:'}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={8}
+                    inputMode="numeric"
+                    aria-label={isBengali ? 'কলাম সংখ্যা' : 'Columns count'}
+                    value={customColsText}
+                    onChange={(e) => setCustomColsText(e.target.value)}
+                    className={`w-10 px-1 py-0.5 rounded text-center text-[11px] font-black tabular-nums focus:outline-none ${
+                      layoutPresetId === 'custom'
+                        ? 'bg-white text-slate-900'
+                        : 'bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white'
+                    }`}
+                  />
+                  <span className="font-black">×</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={16}
+                    inputMode="numeric"
+                    aria-label={isBengali ? 'সারি সংখ্যা' : 'Rows count'}
+                    value={customRowsText}
+                    onChange={(e) => setCustomRowsText(e.target.value)}
+                    className={`w-10 px-1 py-0.5 rounded text-center text-[11px] font-black tabular-nums focus:outline-none ${
+                      layoutPresetId === 'custom'
+                        ? 'bg-white text-slate-900'
+                        : 'bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white'
+                    }`}
+                  />
+                  <button
+                    type="submit"
+                    className={`ml-0.5 px-2.5 py-0.5 rounded-md text-[11px] font-black inline-flex items-center gap-1 cursor-pointer transition ${
+                      layoutPresetId === 'custom'
+                        ? 'bg-white text-[#007A4C] hover:bg-emerald-50 shadow-2xs'
+                        : 'bg-[#00965E] text-white hover:bg-[#057A50] shadow-2xs'
+                    }`}
+                  >
+                    <span>{isBengali ? 'প্রয়োগ' : 'Go'}</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            {/* Label Display Options Panel */}
+            <div className="lg:col-span-5 rounded-xl border-[1.5px] border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/45 p-2.5 space-y-2">
+              <div className="flex items-center gap-1.5">
+                <span className="w-5 h-5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-[#00965E] flex items-center justify-center">
+                  <Tag className="w-3 h-3" />
+                </span>
+                <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                  {isBengali ? 'লেবেল তথ্য অপশন' : 'Label Content Options'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    [
+                      showPrice,
+                      () => setShowPrice((v) => !v),
+                      isBengali ? 'দাম (৳)' : 'Price (৳)',
+                      Tag,
+                    ],
+                    [
+                      showStoreName,
+                      () => setShowStoreName((v) => !v),
+                      isBengali ? 'দোকানের নাম' : 'Store Name',
+                      Store,
+                    ],
+                    [
+                      showCutGuides,
+                      () => setShowCutGuides((v) => !v),
+                      isBengali ? 'কাটার দাগ' : 'Cut Lines',
+                      Scissors,
+                    ],
+                  ] as const
+                ).map(([enabled, toggle, label, OptionIcon], idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={toggle}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border-[1.5px] inline-flex items-center gap-1.5 cursor-pointer transition ${
+                      enabled
+                        ? 'bg-white dark:bg-emerald-950/60 border-[#00965E] text-[#007A4C] dark:text-emerald-300 shadow-2xs'
+                        : 'bg-white/70 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 hover:border-slate-300'
+                    }`}
+                  >
+                    <OptionIcon
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        enabled ? 'text-[#00965E]' : 'text-slate-400'
+                      }`}
+                    />
+                    <span>{label}</span>
+                    {enabled ? (
+                      <Check className="w-3 h-3 text-[#00965E]" />
+                    ) : (
+                      <Square className="w-3 h-3 text-slate-400" />
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Camera Scannability Note — Iconed & Bordered */}
+          <div className="px-3 py-2.5 rounded-xl bg-gradient-to-r from-emerald-50/90 to-teal-50/40 dark:from-emerald-950/35 dark:to-slate-900/50 border-[1.5px] border-[#B7E4CC] dark:border-emerald-800/80 flex items-center gap-2.5 text-[11px] font-semibold text-[#064E3B] dark:text-emerald-200">
+            <span className="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-[#B7E4CC] dark:border-emerald-700 text-[#00965E] flex items-center justify-center shrink-0 shadow-2xs">
+              <ScanLine className="w-4 h-4" />
+            </span>
+            <span className="leading-snug">
+              {isBengali
+                ? 'Code 128 ভেক্টর বারকোড ও পর্যাপ্ত ফাঁকা বর্ডার (Quiet Zone) দিয়ে তৈরি — iOS, Android ও যেকোনো মোবাইল ক্যামেরা/POS স্ক্যানারে নিখুঁতভাবে স্ক্যান হবে।'
+                : 'Generated with crisp vector Code 128 bars & full quiet zones — scans accurately with iOS, Android & any mobile barcode camera or POS scanner.'}
+            </span>
+          </div>
         </div>
       </div>
 
