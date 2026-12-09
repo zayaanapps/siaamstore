@@ -23,6 +23,7 @@ import {
   Power,
   Lock,
   ChevronRight,
+  Barcode,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -56,6 +57,7 @@ import { StaffRolesView } from './StaffRolesView';
 import { AuditLogView } from './AuditLogView';
 import { RecycleBinView } from './RecycleBinView';
 import { DataDeletionCenterView } from './DataDeletionCenterView';
+import { BarcodePrintView } from './BarcodePrintView';
 import {
   StoreProfileModal,
   DeveloperProfileModal,
@@ -278,6 +280,11 @@ export const MoreManagementView: React.FC<MoreManagementViewProps> = ({
       screen: MoreSubScreen.STAFF_ROLES,
       label: strings.menuStaff,
       icon: UserCheck,
+    },
+    {
+      screen: MoreSubScreen.BARCODE_PRINT,
+      label: strings.menuBarcodePrint,
+      icon: Barcode,
     },
     {
       screen: MoreSubScreen.AUDIT_LOG,
@@ -529,6 +536,18 @@ export const MoreManagementView: React.FC<MoreManagementViewProps> = ({
       );
     }
 
+    // 13. PRINT BARCODES (A4 PDF)
+    if (subScreen === MoreSubScreen.BARCODE_PRINT) {
+      return (
+        <BarcodePrintView
+          products={products}
+          strings={strings}
+          language={language}
+          onBack={() => changeSubScreen(MoreSubScreen.MENU)}
+        />
+      );
+    }
+
     return null;
   };
 
@@ -745,6 +764,13 @@ export const MoreManagementView: React.FC<MoreManagementViewProps> = ({
             subtitle={`${staffList.length} staff members`}
             locked={!isAdmin}
             onClick={() => openSubScreen(MoreSubScreen.STAFF_ROLES)}
+          />
+          <MenuRow
+            icon={<Barcode className="w-5 h-5" />}
+            title={strings.menuBarcodePrint}
+            subtitle={strings.menuBarcodePrintSub}
+            locked={!isAdmin}
+            onClick={() => openSubScreen(MoreSubScreen.BARCODE_PRINT)}
           />
         </div>
       </div>

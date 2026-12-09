@@ -34,6 +34,10 @@ import {
   Supplier,
 } from '../types/dokan';
 import { SHARED_STORE_USER_ID } from './vaultAccessService';
+import {
+  buildAutoProductBarcode,
+  sanitizeBarcodeAscii,
+} from '../utils/barcodeGenerator';
 
 function normalizeFirestoreUnit(rawUnit: string): string {
   const trimmed = (rawUnit || '').trim();
@@ -861,6 +865,28 @@ export class DokanRepository {
     const cleanQuality = (params.quality || '').trim().slice(0, 100);
     const cleanNote = (params.note || '').trim().slice(0, 300);
     saveProductExtras(docRef.id, cleanQuality, cleanNote);
+
+    let resolvedBarcode = sanitizeBarcodeAscii(params.barcode || '');
+    if (!resolvedBarcode) {
+      try {
+        const existingSnap = await getDocs(collection(db, 'users', uid, 'products'));
+        const used = new Set<string>();
+        existingSnap.forEach((d) => {
+          const decoded = decodeBarcodeAndExtras(
+            String(d.data().barcode || ''),
+            d.id,
+            d.data().quality,
+            d.data().note
+          );
+          const cleaned = sanitizeBarcodeAscii(decoded.barcode);
+          if (cleaned) used.add(cleaned.toLowerCase());
+        });
+        resolvedBarcode = buildAutoProductBarcode(existingSnap.size + 1, used);
+      } catch {
+        resolvedBarcode = buildAutoProductBarcode(Date.now() % 100000);
+      }
+    }
+
     const payload = {
       userId: uid,
       name: params.name.trim().slice(0, 120),
@@ -870,7 +896,7 @@ export class DokanRepository {
       sellPrice: Math.max(0, params.sellPrice || 0),
       stock: cleanStock,
       lowStockThreshold: Math.max(0, params.lowStockThreshold ?? 5),
-      barcode: (params.barcode || '').trim().slice(0, 64),
+      barcode: resolvedBarcode.slice(0, 64),
       quality: cleanQuality,
       note: cleanNote,
       createdAt: serverTimestamp(),
@@ -933,6 +959,32 @@ export class DokanRepository {
     const cleanQuality = (params.quality || '').trim().slice(0, 100);
     const cleanNote = (params.note || '').trim().slice(0, 300);
     saveProductExtras(product.id, cleanQuality, cleanNote);
+
+    let resolvedBarcode = sanitizeBarcodeAscii(params.barcode || '');
+    if (!resolvedBarcode) {
+      resolvedBarcode = sanitizeBarcodeAscii(product.barcode || '');
+    }
+    if (!resolvedBarcode) {
+      try {
+        const existingSnap = await getDocs(collection(db, 'users', uid, 'products'));
+        const used = new Set<string>();
+        existingSnap.forEach((d) => {
+          if (d.id === product.id) return;
+          const decoded = decodeBarcodeAndExtras(
+            String(d.data().barcode || ''),
+            d.id,
+            d.data().quality,
+            d.data().note
+          );
+          const cleaned = sanitizeBarcodeAscii(decoded.barcode);
+          if (cleaned) used.add(cleaned.toLowerCase());
+        });
+        resolvedBarcode = buildAutoProductBarcode(existingSnap.size, used);
+      } catch {
+        resolvedBarcode = buildAutoProductBarcode(Date.now() % 100000);
+      }
+    }
+
     try {
       await updateDoc(prodRef, {
         name: (params.name.trim() || product.name).slice(0, 120),
@@ -942,7 +994,7 @@ export class DokanRepository {
         sellPrice: Math.max(0, params.sellPrice || 0),
         stock: Math.max(0, params.stock || 0),
         lowStockThreshold: Math.max(0, params.lowStockThreshold ?? 5),
-        barcode: (params.barcode || '').trim().slice(0, 64),
+        barcode: resolvedBarcode.slice(0, 64),
         quality: cleanQuality,
         note: cleanNote,
         updatedAt: serverTimestamp(),
@@ -950,6 +1002,43 @@ export class DokanRepository {
       await this.recordAuditLog(`Updated product ${params.name.trim()}`, 'Inventory');
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, prodRef.path);
+    }
+  }
+
+  async ensureProductBarcodes(
+    items: Array<{ product: Product; barcode: string }>
+  ): Promise<void> {
+    if (items.length === 0) return;
+    const uid = this.requireUserId();
+    const CHUNK_SIZE = 350;
+    for (let start = 0; start < items.length; start += CHUNK_SIZE) {
+      const slice = items.slice(start, start + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      let hasOps = false;
+      for (const { product, barcode } of slice) {
+        const cleanBarcode = sanitizeBarcodeAscii(barcode).slice(0, 64);
+        if (!cleanBarcode) continue;
+        const prodRef = doc(db, 'users', uid, 'products', product.id);
+        const updatePayload: Record<string, unknown> = {
+          barcode: cleanBarcode,
+          updatedAt: serverTimestamp(),
+        };
+        if (product.quality) {
+          updatePayload.quality = product.quality.slice(0, 100);
+        }
+        if (product.note) {
+          updatePayload.note = product.note.slice(0, 300);
+        }
+        batch.update(prodRef, updatePayload);
+        hasOps = true;
+      }
+      if (hasOps) {
+        try {
+          await batch.commit();
+        } catch {
+          // Non-fatal background sync; retry allowed on next snapshot/reload
+        }
+      }
     }
   }
 

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useCallback, useState, useMemo, useRef } from 'react';
 import {
   Search,
   Plus,
@@ -46,6 +46,14 @@ import {
   getCartLineTotal,
 } from '../types/dokan';
 import { DokanTranslations } from '../i18n/strings';
+import {
+  CameraBarcodeScannerModal,
+  ScanResultFeedback,
+} from './CameraBarcodeScannerModal';
+import {
+  resolveCanonicalBarcodesForProducts,
+  sanitizeBarcodeAscii,
+} from '../utils/barcodeGenerator';
 
 type SalesSubScreen =
   | 'OVERVIEW'
@@ -168,6 +176,7 @@ export const SalesPosView: React.FC<SalesPosViewProps> = ({
     null
   );
   const [showVoidConfirm, setShowVoidConfirm] = useState(false);
+  const [showBarcodeScanner, setShowBarcodeScanner] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const cartSectionRef = useRef<HTMLDivElement | null>(null);
@@ -459,14 +468,89 @@ export const SalesPosView: React.FC<SalesPosViewProps> = ({
     }, 40);
   };
 
+  const canonicalBarcodeMap = useMemo(
+    () => resolveCanonicalBarcodesForProducts(products).barcodeByProductId,
+    [products]
+  );
+
+  const handleCameraScanCode = useCallback(
+    (rawCode: string): ScanResultFeedback => {
+      const normalizedAscii = sanitizeBarcodeAscii(rawCode).toLowerCase();
+      const rawLower = (rawCode || '').trim().toLowerCase();
+      const target = normalizedAscii || rawLower;
+      if (!target) {
+        return { status: 'not_found', barcode: rawCode.trim() };
+      }
+
+      const matched = products.find((p) => {
+        const direct = sanitizeBarcodeAscii(p.barcode || '').toLowerCase();
+        const canonical = (
+          canonicalBarcodeMap.get(p.id)?.value || ''
+        ).toLowerCase();
+        return (
+          (direct && direct === target) ||
+          (canonical && canonical === target) ||
+          (p.barcode || '').trim().toLowerCase() === rawLower
+        );
+      });
+
+      if (!matched) {
+        return { status: 'not_found', barcode: rawCode.trim() };
+      }
+
+      const displayCode =
+        matched.barcode ||
+        canonicalBarcodeMap.get(matched.id)?.value ||
+        rawCode.trim();
+
+      if (matched.stock <= 0) {
+        return {
+          status: 'out_of_stock',
+          productName: matched.name,
+          sellPrice: matched.sellPrice,
+          unit: matched.unit,
+          barcode: displayCode,
+        };
+      }
+
+      const existing = cartByProductId.get(matched.id);
+      if (existing && existing.quantity >= matched.stock) {
+        return {
+          status: 'max_stock',
+          productName: matched.name,
+          sellPrice: matched.sellPrice,
+          unit: matched.unit,
+          barcode: displayCode,
+        };
+      }
+
+      onAddToCart(matched);
+      return {
+        status: 'added',
+        productName: matched.name,
+        sellPrice: matched.sellPrice,
+        unit: matched.unit,
+        barcode: displayCode,
+      };
+    },
+    [products, canonicalBarcodeMap, cartByProductId, onAddToCart]
+  );
+
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' && productSearch.trim()) {
       e.preventDefault();
       const q = productSearch.trim().toLowerCase();
       // Check exact barcode match first, or single matching in-stock product
-      const exactBarcode = products.find(
-        (p) => p.barcode && p.barcode.toLowerCase() === q && p.stock > 0
-      );
+      const exactBarcode = products.find((p) => {
+        const canonical = (
+          canonicalBarcodeMap.get(p.id)?.value || ''
+        ).toLowerCase();
+        return (
+          ((p.barcode && p.barcode.toLowerCase() === q) ||
+            (canonical && canonical === q)) &&
+          p.stock > 0
+        );
+      });
       if (exactBarcode) {
         onAddToCart(exactBarcode);
         setProductSearch('');
@@ -1160,6 +1244,21 @@ export const SalesPosView: React.FC<SalesPosViewProps> = ({
                     </button>
                   )}
                 </div>
+
+                {/* Camera Barcode Scan Button */}
+                <button
+                  type="button"
+                  onClick={() => setShowBarcodeScanner(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#00965E] hover:bg-[#057A50] text-white text-[11px] font-extrabold shadow-2xs transition cursor-pointer shrink-0"
+                  title={
+                    isBengali
+                      ? 'ক্যামেরা দিয়ে বারকোড স্ক্যান করুন'
+                      : 'Scan Barcode with Camera'
+                  }
+                >
+                  <ScanBarcode className="w-3.5 h-3.5" />
+                  <span>{isBengali ? 'স্ক্যান' : 'Scan'}</span>
+                </button>
 
                 {/* Grid vs Compact List Toggle */}
                 <button
@@ -2203,6 +2302,19 @@ export const SalesPosView: React.FC<SalesPosViewProps> = ({
             </div>
           </div>
         )}
+
+        <CameraBarcodeScannerModal
+          isOpen={showBarcodeScanner}
+          language={language}
+          cartCount={cart.length}
+          cartTotal={netPayable}
+          onScanCode={handleCameraScanCode}
+          onClose={() => setShowBarcodeScanner(false)}
+          onOpenCart={() => {
+            setShowBarcodeScanner(false);
+            jumpToCart();
+          }}
+        />
       </div>
     );
   }
@@ -2313,22 +2425,41 @@ export const SalesPosView: React.FC<SalesPosViewProps> = ({
         </div>
       )}
 
-      {/* Primary New Sale Button */}
-      <button
-        type="button"
-        onClick={() => {
-          setWorkspaceView(
-            typeof window !== 'undefined' && window.innerWidth >= 1024
-              ? 'SPLIT'
-              : 'PRODUCTS'
-          );
-          setSubScreen('NEW_SALE');
-        }}
-        className="w-full h-[54px] rounded-[16px] bg-[#00B368] hover:bg-[#059658] border-[1.5px] border-[#34D399]/60 text-white font-bold text-[17px] shadow-md flex items-center justify-center gap-2.5 transition cursor-pointer"
-      >
-        <ShoppingCart className="w-5 h-5" />
-        <span>{strings.quickNewSale}</span>
-      </button>
+      {/* Primary New Sale & Barcode Scan Buttons */}
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+        <button
+          type="button"
+          onClick={() => {
+            setWorkspaceView(
+              typeof window !== 'undefined' && window.innerWidth >= 1024
+                ? 'SPLIT'
+                : 'PRODUCTS'
+            );
+            setSubScreen('NEW_SALE');
+          }}
+          className="sm:col-span-8 h-[54px] rounded-[16px] bg-[#00B368] hover:bg-[#059658] border-[1.5px] border-[#34D399]/60 text-white font-bold text-[17px] shadow-md flex items-center justify-center gap-2.5 transition cursor-pointer"
+        >
+          <ShoppingCart className="w-5 h-5" />
+          <span>{strings.quickNewSale}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setWorkspaceView(
+              typeof window !== 'undefined' && window.innerWidth >= 1024
+                ? 'SPLIT'
+                : 'PRODUCTS'
+            );
+            setSubScreen('NEW_SALE');
+            setShowBarcodeScanner(true);
+          }}
+          className="sm:col-span-4 h-[54px] rounded-[16px] bg-white dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-slate-700 border-2 border-[#00965E] text-[#00965E] dark:text-[#34D399] font-extrabold text-[15px] shadow-xs flex items-center justify-center gap-2 transition cursor-pointer"
+        >
+          <ScanBarcode className="w-5 h-5" />
+          <span>{isBengali ? 'বারকোড স্ক্যান' : 'Scan Barcode'}</span>
+        </button>
+      </div>
 
       {/* Filter & Search Past Sales: Today | This Week | This Month | This Year | All */}
       <div className="space-y-2.5">

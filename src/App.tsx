@@ -43,6 +43,7 @@ import {
 import { stringsFor } from './i18n/strings';
 import { vaultAccessService } from './services/vaultAccessService';
 import { DokanRepository } from './services/dokanRepository';
+import { resolveCanonicalBarcodesForProducts } from './utils/barcodeGenerator';
 
 export function DokanStoreMainApp() {
   const [currentAccount, setCurrentAccount] = useState<VaultUserAccount | null>(
@@ -123,6 +124,7 @@ export function DokanStoreMainApp() {
   const [quickNotes, setQuickNotes] = useState<string>('');
 
   const repoRef = useRef<DokanRepository | null>(null);
+  const syncedBarcodeIdsRef = useRef<Set<string>>(new Set());
 
   const isBengali = language === AppLanguage.BENGALI;
   const strings = stringsFor(language);
@@ -137,6 +139,7 @@ export function DokanStoreMainApp() {
 
   // Start / Stop Firestore Real-Time Listeners when authenticated
   useEffect(() => {
+    syncedBarcodeIdsRef.current.clear();
     if (!currentAccount) {
       repoRef.current = null;
       setIsStoreDataReady(false);
@@ -284,6 +287,18 @@ export function DokanStoreMainApp() {
       return changed ? next : prev;
     });
   }, [products]);
+
+  // Automatically persist canonical A4-PDF barcodes to any products without a saved barcode
+  useEffect(() => {
+    if (!currentAccount || !repoRef.current || products.length === 0) return;
+    const { missingUpdates } = resolveCanonicalBarcodesForProducts(products);
+    const pending = missingUpdates.filter(
+      (item) => !syncedBarcodeIdsRef.current.has(item.product.id)
+    );
+    if (pending.length === 0) return;
+    pending.forEach((item) => syncedBarcodeIdsRef.current.add(item.product.id));
+    void repoRef.current.ensureProductBarcodes(pending);
+  }, [products, currentAccount]);
 
   const showToast = (msg: string) => {
     setStatusMessage(msg);
