@@ -40,7 +40,8 @@ interface BarcodePrintViewProps {
   onBack: () => void;
 }
 
-type LayoutPresetId = '2x5' | '3x7' | '4x9';
+type FixedLayoutPresetId = '1x5' | '1x7' | '1x10' | '2x5' | '3x7' | '4x9';
+type LayoutPresetId = FixedLayoutPresetId | 'custom';
 
 interface LayoutPreset {
   id: LayoutPresetId;
@@ -56,7 +57,46 @@ interface LayoutPreset {
   codeFontPt: number;
 }
 
-const LAYOUT_PRESETS: Record<LayoutPresetId, LayoutPreset> = {
+const LAYOUT_PRESETS: Record<FixedLayoutPresetId, LayoutPreset> = {
+  '1x5': {
+    id: '1x5',
+    cols: 1,
+    rows: 5,
+    labelEn: 'Wide (1×5 • 5/page)',
+    labelBn: 'বড় সারি (১×৫ • ৫টি/পাতা)',
+    descEn: 'Full-width large strip labels (1 column × 5 rows)',
+    descBn: 'সম্পূর্ণ প্রস্থের বড় বারকোড লেবেল (১ কলাম × ৫ সারি)',
+    barHeightMm: 23,
+    titleFontPx: 14,
+    metaFontPx: 12,
+    codeFontPt: 10,
+  },
+  '1x7': {
+    id: '1x7',
+    cols: 1,
+    rows: 7,
+    labelEn: 'Wide Medium (1×7 • 7/page)',
+    labelBn: 'মাঝারি সারি (১×৭ • ৭টি/পাতা)',
+    descEn: 'Full-width medium barcode strips (1 column × 7 rows)',
+    descBn: 'সম্পূর্ণ প্রস্থের মাঝারি বারকোড লেবেল (১ কলাম × ৭ সারি)',
+    barHeightMm: 16,
+    titleFontPx: 12,
+    metaFontPx: 10.5,
+    codeFontPt: 8.5,
+  },
+  '1x10': {
+    id: '1x10',
+    cols: 1,
+    rows: 10,
+    labelEn: 'Wide Strip (1×10 • 10/page)',
+    labelBn: 'চিকন সারি (১×১০ • ১০টি/পাতা)',
+    descEn: 'Full-width compact strip labels (1 column × 10 rows)',
+    descBn: 'সম্পূর্ণ প্রস্থের চিকন বারকোড সারি (১ কলাম × ১০ সারি)',
+    barHeightMm: 10.5,
+    titleFontPx: 10.5,
+    metaFontPx: 9,
+    codeFontPt: 7.5,
+  },
   '2x5': {
     id: '2x5',
     cols: 2,
@@ -220,9 +260,43 @@ function renderLabelTextStripDataUrl(params: {
   return canvas.toDataURL('image/png');
 }
 
+async function loadStoreLogoImage(): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    try {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      let settled = false;
+      const timer = window.setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve(null);
+        }
+      }, 1500);
+      img.onload = () => {
+        if (!settled) {
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(img);
+        }
+      };
+      img.onerror = () => {
+        if (!settled) {
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(null);
+        }
+      };
+      img.src = '/assets/drawable/ic_siaam_store_logo.png';
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 function renderPdfHeaderBannerDataUrl(
   titleText: string,
-  metaText: string
+  metaText: string,
+  logoImg: HTMLImageElement | null = null
 ): string {
   const canvas = document.createElement('canvas');
   canvas.width = 2200;
@@ -233,6 +307,16 @@ function renderPdfHeaderBannerDataUrl(
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+  let textStartX = 8;
+  if (logoImg) {
+    try {
+      ctx.drawImage(logoImg, 8, 12, 68, 68);
+      textStartX = 92;
+    } catch {
+      textStartX = 8;
+    }
+  }
+
   const fontStack =
     '"Noto Sans Bengali", "Hind Siliguri", "Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -240,7 +324,7 @@ function renderPdfHeaderBannerDataUrl(
   ctx.font = `800 36px ${fontStack}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(titleText, 8, 48);
+  ctx.fillText(titleText, textStartX, 48);
 
   ctx.fillStyle = '#475569';
   ctx.font = `600 26px ${fontStack}`;
@@ -324,6 +408,10 @@ export const BarcodePrintView: React.FC<BarcodePrintViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [layoutPresetId, setLayoutPresetId] = useState<LayoutPresetId>('3x7');
+  const [customCols, setCustomCols] = useState<number>(2);
+  const [customRows, setCustomRows] = useState<number>(6);
+  const [customColsText, setCustomColsText] = useState<string>('2');
+  const [customRowsText, setCustomRowsText] = useState<string>('6');
   const [showStoreName, setShowStoreName] = useState(true);
   const [showPrice, setShowPrice] = useState(true);
   const [showCutGuides, setShowCutGuides] = useState(true);
@@ -470,7 +558,39 @@ export const BarcodePrintView: React.FC<BarcodePrintViewProps> = ({
     [sortedProducts, deselectedIds]
   );
 
-  const preset = LAYOUT_PRESETS[layoutPresetId];
+  const preset = useMemo<LayoutPreset>(() => {
+    if (layoutPresetId !== 'custom') {
+      return LAYOUT_PRESETS[layoutPresetId];
+    }
+    const cols = Math.min(8, Math.max(1, customCols || 1));
+    const rows = Math.min(16, Math.max(1, customRows || 1));
+    const perPage = cols * rows;
+    const estCellH = (272 - 2.2 * (rows - 1)) / rows;
+    return {
+      id: 'custom',
+      cols,
+      rows,
+      labelEn: `Custom (${cols}×${rows} • ${perPage}/page)`,
+      labelBn: `কাস্টম (${toBengaliDigits(cols, language)}×${toBengaliDigits(rows, language)} • ${toBengaliDigits(perPage, language)}টি/পাতা)`,
+      descEn: `Custom A4 grid layout (${cols} columns × ${rows} rows per page)`,
+      descBn: `কাস্টম A4 গ্রিড (${toBengaliDigits(cols, language)} কলাম × ${toBengaliDigits(rows, language)} সারি)`,
+      barHeightMm: Number(
+        Math.max(6.5, Math.min(26, estCellH * 0.42)).toFixed(1)
+      ),
+      titleFontPx: Math.max(
+        8,
+        Math.min(14, Number((estCellH * 0.29).toFixed(1)))
+      ),
+      metaFontPx: Math.max(
+        7,
+        Math.min(12, Number((estCellH * 0.24).toFixed(1)))
+      ),
+      codeFontPt: Math.max(
+        5.5,
+        Math.min(10, Number((estCellH * 0.2).toFixed(1)))
+      ),
+    };
+  }, [layoutPresetId, customCols, customRows, language]);
   const labelsPerPage = preset.cols * preset.rows;
 
   const pages = useMemo<PrintableLabel[][]>(() => {
@@ -515,27 +635,28 @@ export const BarcodePrintView: React.FC<BarcodePrintViewProps> = ({
 
       // Cache rendered text strips per unique product ID so 100 copies draw instantly
       const textStripCache = new Map<string, string>();
+      const logoImg = await loadStoreLogoImage();
 
       const padInnerX = 2;
-      const padTop = 1.4;
-      const codeNumAreaH = 3.8;
-      const padBottom = 1.2;
+      const padTop = cellH < 24 ? 0.9 : 1.4;
+      const codeNumAreaH = cellH < 24 ? 3.1 : 3.8;
+      const padBottom = cellH < 24 ? 0.8 : 1.2;
       const textAreaW = cellW - padInnerX * 2;
       const maxBarH = preset.barHeightMm;
       const reservedBarTotal = maxBarH + codeNumAreaH + padBottom + 1.2;
       const textAreaH = Math.max(
-        6.5,
+        4.8,
         Math.min(cellH * 0.42, cellH - padTop - reservedBarTotal)
       );
       const barcodeH = Math.max(
-        8.5,
+        5.5,
         cellH - padTop - textAreaH - codeNumAreaH - padBottom - 1
       );
 
       for (let pageIdx = 0; pageIdx < pages.length; pageIdx++) {
         if (pageIdx > 0) pdf.addPage();
 
-        // Crisp Page Header Banner (supports Bengali & English)
+        // Crisp Page Header Banner (supports Bengali & English + mini Store Logo)
         const headerImg = renderPdfHeaderBannerDataUrl(
           `${strings.appName} — ${
             isBengali ? 'প্রোডাক্ট বারকোড শিট (A4)' : 'Product Barcodes Sheet (A4)'
@@ -547,7 +668,8 @@ export const BarcodePrintView: React.FC<BarcodePrintViewProps> = ({
                   language
                 )}`
               : `Page ${pageIdx + 1}/${pages.length}`
-          }`
+          }`,
+          logoImg
         );
         if (headerImg) {
           pdf.addImage(headerImg, 'PNG', marginX, topHeaderY, usableW, 8.5);
@@ -607,7 +729,10 @@ export const BarcodePrintView: React.FC<BarcodePrintViewProps> = ({
           const quietModules = 11;
           const fullModules = item.encoded.totalModules + quietModules * 2;
           const maxAvailBarW = cellW - padInnerX * 2;
-          const moduleW = Math.min(0.62, maxAvailBarW / fullModules);
+          const moduleW = Math.min(
+            preset.cols === 1 ? 1.05 : 0.62,
+            maxAvailBarW / fullModules
+          );
           const renderedTotalW = fullModules * moduleW;
           const barcodeStartX = x + (cellW - renderedTotalW) / 2;
           const barcodeStartY = y + padTop + textAreaH + 0.6;
@@ -722,9 +847,12 @@ export const BarcodePrintView: React.FC<BarcodePrintViewProps> = ({
         return `
           <div class="a4-page">
             <div class="page-head">
-              <strong>${esc(strings.appName)} — ${esc(
+              <div style="display:flex;align-items:center;gap:6px;">
+                <img src="/assets/drawable/ic_siaam_store_logo.png" alt="Siaam Store" width="18" height="18" style="width:18px;height:18px;object-fit:contain;border-radius:4px;" />
+                <strong>${esc(strings.appName)} — ${esc(
           isBengali ? 'প্রোডাক্ট বারকোড শিট (A4)' : 'Product Barcodes (A4)'
         )}</strong>
+              </div>
               <span>${pIdx + 1} / ${pages.length}</span>
             </div>
             <div class="label-grid">${cellsHtml}</div>
@@ -761,29 +889,17 @@ export const BarcodePrintView: React.FC<BarcodePrintViewProps> = ({
               justify-content: space-between;
               text-align: center;
               break-inside: avoid;
-              min-height: ${
-                layoutPresetId === '2x5'
-                  ? '50mm'
-                  : layoutPresetId === '3x7'
-                  ? '35.5mm'
-                  : '27.5mm'
-              };
+              min-height: ${Math.max(14, Math.floor((262 - 2.2 * (preset.rows - 1)) / preset.rows))}mm;
             }
             .label-cell.with-cut { border: 0.35pt dashed #CBD5E1; border-radius: 3px; }
             .store-line { font-size: ${
-              layoutPresetId === '4x9' ? '7px' : '8px'
+              preset.rows >= 9 || preset.cols >= 4 ? '7px' : '8px'
             }; font-weight: 700; color: #047857; line-height: 1.1; }
             .prod-name { font-size: ${preset.titleFontPx}px; font-weight: 800; color: #0F172A; line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
             .price-line { font-size: ${preset.metaFontPx}px; font-weight: 800; color: #00965E; line-height: 1.1; }
             .barcode-wrap { width: 100%; background: #ffffff; margin: 1mm 0 0.5mm; }
             .barcode-wrap svg { width: 100%; height: ${preset.barHeightMm}mm; display: block; }
-            .code-text { font-family: "Courier New", monospace; font-size: ${
-              layoutPresetId === '2x5'
-                ? '10px'
-                : layoutPresetId === '3x7'
-                ? '8.5px'
-                : '7.5px'
-            }; font-weight: 700; letter-spacing: 0.08em; color: #0F172A; line-height: 1; }
+            .code-text { font-family: "Courier New", monospace; font-size: ${Math.max(6.5, Math.min(11, Number((preset.codeFontPt + 1).toFixed(1))))}px; font-weight: 700; letter-spacing: 0.08em; color: #0F172A; line-height: 1; }
           </style>
         </head>
         <body>${pagesHtml}</body>
@@ -897,27 +1013,135 @@ export const BarcodePrintView: React.FC<BarcodePrintViewProps> = ({
               <Grid2x2 className="w-3.5 h-3.5 text-[#00965E]" />
               <span>{isBengali ? 'A4 গ্রিড:' : 'A4 Grid:'}</span>
             </span>
-            {(['2x5', '3x7', '4x9'] as LayoutPresetId[]).map((pid) => {
-              const item = LAYOUT_PRESETS[pid];
-              const active = layoutPresetId === pid;
-              return (
-                <button
-                  key={pid}
-                  type="button"
-                  onClick={() => {
-                    setLayoutPresetId(pid);
-                    setPreviewPage(1);
-                  }}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition cursor-pointer ${
-                    active
-                      ? 'bg-[#00965E] text-white border-[#007A4C] shadow-2xs'
-                      : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#00965E]/60'
-                  }`}
+
+            {/* Option 1: Select Grid (all existing presets) */}
+            <select
+              aria-label={isBengali ? 'গ্রিড বাছাই করুন' : 'Select Grid'}
+              value={layoutPresetId === 'custom' ? '__select__' : layoutPresetId}
+              onChange={(e) => {
+                const next = e.target.value;
+                if (next !== '__select__') {
+                  setLayoutPresetId(next as FixedLayoutPresetId);
+                  setPreviewPage(1);
+                }
+              }}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition cursor-pointer focus:outline-none ${
+                layoutPresetId !== 'custom'
+                  ? 'bg-[#00965E] text-white border-[#007A4C] shadow-2xs'
+                  : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#00965E]/60'
+              }`}
+            >
+              {layoutPresetId === 'custom' && (
+                <option
+                  value="__select__"
+                  className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white"
                 >
-                  {isBengali ? item.labelBn : item.labelEn}
-                </button>
-              );
-            })}
+                  {isBengali ? 'গ্রিড বাছাই করুন' : 'Select Grid'}
+                </option>
+              )}
+              {(
+                ['1x5', '1x7', '1x10', '2x5', '3x7', '4x9'] as FixedLayoutPresetId[]
+              ).map((pid) => {
+                const item = LAYOUT_PRESETS[pid];
+                return (
+                  <option
+                    key={pid}
+                    value={pid}
+                    className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white"
+                  >
+                    {isBengali ? item.labelBn : item.labelEn}
+                  </option>
+                );
+              })}
+            </select>
+
+            {/* Option 2: Custom Columns × Rows Grid */}
+            <div
+              onClick={() => {
+                if (layoutPresetId !== 'custom') {
+                  setLayoutPresetId('custom');
+                  setPreviewPage(1);
+                }
+              }}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-extrabold border transition cursor-pointer ${
+                layoutPresetId === 'custom'
+                  ? 'bg-[#00965E] text-white border-[#007A4C] shadow-2xs'
+                  : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#00965E]/60'
+              }`}
+            >
+              <span>{isBengali ? 'কাস্টম:' : 'Custom:'}</span>
+              <input
+                type="number"
+                min={1}
+                max={8}
+                inputMode="numeric"
+                aria-label={isBengali ? 'কলাম সংখ্যা' : 'Columns count'}
+                value={customColsText}
+                onFocus={() => {
+                  setLayoutPresetId('custom');
+                  setPreviewPage(1);
+                }}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCustomColsText(val);
+                  const parsed = parseInt(val, 10);
+                  if (!Number.isNaN(parsed)) {
+                    setCustomCols(Math.min(8, Math.max(1, parsed)));
+                    setLayoutPresetId('custom');
+                    setPreviewPage(1);
+                  }
+                }}
+                onBlur={() => {
+                  const clamped = Math.min(
+                    8,
+                    Math.max(1, parseInt(customColsText, 10) || customCols || 1)
+                  );
+                  setCustomCols(clamped);
+                  setCustomColsText(String(clamped));
+                }}
+                className={`w-10 px-1 py-0.5 rounded text-center text-[11px] font-black focus:outline-none ${
+                  layoutPresetId === 'custom'
+                    ? 'bg-white text-slate-900'
+                    : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white'
+                }`}
+              />
+              <span className="font-black">×</span>
+              <input
+                type="number"
+                min={1}
+                max={16}
+                inputMode="numeric"
+                aria-label={isBengali ? 'সারি সংখ্যা' : 'Rows count'}
+                value={customRowsText}
+                onFocus={() => {
+                  setLayoutPresetId('custom');
+                  setPreviewPage(1);
+                }}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCustomRowsText(val);
+                  const parsed = parseInt(val, 10);
+                  if (!Number.isNaN(parsed)) {
+                    setCustomRows(Math.min(16, Math.max(1, parsed)));
+                    setLayoutPresetId('custom');
+                    setPreviewPage(1);
+                  }
+                }}
+                onBlur={() => {
+                  const clamped = Math.min(
+                    16,
+                    Math.max(1, parseInt(customRowsText, 10) || customRows || 1)
+                  );
+                  setCustomRows(clamped);
+                  setCustomRowsText(String(clamped));
+                }}
+                className={`w-10 px-1 py-0.5 rounded text-center text-[11px] font-black focus:outline-none ${
+                  layoutPresetId === 'custom'
+                    ? 'bg-white text-slate-900'
+                    : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white'
+                }`}
+              />
+            </div>
           </div>
 
           {/* Toggle Chips */}
@@ -1228,9 +1452,18 @@ export const BarcodePrintView: React.FC<BarcodePrintViewProps> = ({
               {/* Crisp White A4 Canvas */}
               <div className="bg-white text-slate-900 rounded-lg shadow-md border border-slate-200 p-3 sm:p-4 mx-auto space-y-2.5">
                 <div className="flex items-center justify-between border-b border-[#CBEAD9] pb-1.5 text-[10px] sm:text-xs">
-                  <span className="font-black text-[#064E3B]">
-                    {strings.appName} —{' '}
-                    {isBengali ? 'প্রোডাক্ট বারকোড (A4)' : 'Product Barcodes (A4)'}
+                  <span className="font-black text-[#064E3B] inline-flex items-center gap-1.5">
+                    <img
+                      src="/assets/drawable/ic_siaam_store_logo.png"
+                      alt="Siaam Store"
+                      width={18}
+                      height={18}
+                      className="w-4 h-4 sm:w-5 sm:h-5 rounded-xs object-contain shrink-0"
+                    />
+                    <span>
+                      {strings.appName} —{' '}
+                      {isBengali ? 'প্রোডাক্ট বারকোড (A4)' : 'Product Barcodes (A4)'}
+                    </span>
                   </span>
                   <span className="font-bold text-slate-500">
                     {isBengali
@@ -1281,11 +1514,13 @@ export const BarcodePrintView: React.FC<BarcodePrintViewProps> = ({
                         <CrispBarcodeSvg
                           encoded={item.encoded}
                           className={`w-full ${
-                            layoutPresetId === '2x5'
+                            preset.barHeightMm >= 20
                               ? 'h-12 sm:h-14'
-                              : layoutPresetId === '3x7'
+                              : preset.barHeightMm >= 14
                               ? 'h-9 sm:h-11'
-                              : 'h-7 sm:h-9'
+                              : preset.barHeightMm >= 10
+                              ? 'h-7 sm:h-9'
+                              : 'h-6 sm:h-7'
                           }`}
                         />
                       </div>

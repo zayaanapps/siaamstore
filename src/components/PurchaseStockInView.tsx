@@ -1583,11 +1583,20 @@ export const PurchaseStockInView: React.FC<PurchaseStockInViewProps> = ({
                 className="bg-white text-slate-900 rounded-xl p-5 border border-slate-200 space-y-4 max-w-[800px] mx-auto"
               >
                 <div className="border-b-2 border-[#00965E] pb-3 flex items-start justify-between">
-                  <div>
-                    <h2 className="text-lg font-black text-[#064E3B]">
-                      {strings.appName}
-                    </h2>
-                    <p className="text-[11px] text-slate-600">{strings.subtitle}</p>
+                  <div className="flex items-center gap-2.5">
+                    <img
+                      src="/assets/drawable/ic_siaam_store_logo.png"
+                      alt="Siaam Store"
+                      width={38}
+                      height={38}
+                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg object-contain shrink-0"
+                    />
+                    <div>
+                      <h2 className="text-lg font-black text-[#064E3B]">
+                        {strings.appName}
+                      </h2>
+                      <p className="text-[11px] text-slate-600">{strings.subtitle}</p>
+                    </div>
                   </div>
                   <div className="text-right">
                     <span className="px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-300 text-[#064E3B] text-xs font-black">

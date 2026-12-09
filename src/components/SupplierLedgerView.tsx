@@ -1214,19 +1214,28 @@ export const SupplierLedgerView: React.FC<SupplierLedgerViewProps> = ({
                 >
                   {/* Store Letterhead */}
                   <div className="flex items-start justify-between border-b-2 border-[#00965E] pb-3">
-                    <div>
-                      <h1 className="text-lg font-black text-[#007448]">
-                        {isBengali ? 'সিয়াম স্টোর' : 'Siaam Store'}
-                      </h1>
-                      <p className="text-[11px] font-bold text-slate-500">
-                        {pdfModalMode.type === 'CENTRAL'
-                          ? isBengali
-                            ? 'কেন্দ্রীয় সাপ্লায়ার দেনা-পাওনা রিপোর্ট'
-                            : 'Central Suppliers Payable Balance Report'
-                          : isBengali
-                          ? 'সাপ্লায়ার লেনদেন ও ব্যালেন্স স্টেটমেন্ট'
-                          : 'Supplier Transaction & Balance Statement'}
-                      </p>
+                    <div className="flex items-center gap-2.5">
+                      <img
+                        src="/assets/drawable/ic_siaam_store_logo.png"
+                        alt="Siaam Store"
+                        width={38}
+                        height={38}
+                        className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg object-contain shrink-0"
+                      />
+                      <div>
+                        <h1 className="text-lg font-black text-[#007448]">
+                          {isBengali ? 'সিয়াম স্টোর' : 'Siaam Store'}
+                        </h1>
+                        <p className="text-[11px] font-bold text-slate-500">
+                          {pdfModalMode.type === 'CENTRAL'
+                            ? isBengali
+                              ? 'কেন্দ্রীয় সাপ্লায়ার দেনা-পাওনা রিপোর্ট'
+                              : 'Central Suppliers Payable Balance Report'
+                            : isBengali
+                            ? 'সাপ্লায়ার লেনদেন ও ব্যালেন্স স্টেটমেন্ট'
+                            : 'Supplier Transaction & Balance Statement'}
+                        </p>
+                      </div>
                     </div>
                     <div className="text-right text-[11px] text-slate-500">
                       <p className="font-bold text-slate-700">
