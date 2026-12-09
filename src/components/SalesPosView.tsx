@@ -505,7 +505,7 @@ export const SalesPosView: React.FC<SalesPosViewProps> = ({
   );
 
   const handleCameraScanCode = useCallback(
-    (rawCode: string): ScanResultFeedback => {
+    (rawCode: string, allowDuplicateIncrement = false): ScanResultFeedback => {
       const normalizedAscii = sanitizeBarcodeAscii(rawCode).toLowerCase();
       const rawLower = (rawCode || '').trim().toLowerCase();
       const target = normalizedAscii || rawLower;
@@ -513,7 +513,7 @@ export const SalesPosView: React.FC<SalesPosViewProps> = ({
         return { status: 'not_found', barcode: rawCode.trim() };
       }
 
-      const matched = products.find((p) => {
+      const matches = products.filter((p) => {
         const direct = sanitizeBarcodeAscii(p.barcode || '').toLowerCase();
         const canonical = (
           canonicalBarcodeMap.get(p.id)?.value || ''
@@ -525,10 +525,19 @@ export const SalesPosView: React.FC<SalesPosViewProps> = ({
         );
       });
 
-      if (!matched) {
+      if (matches.length === 0) {
         return { status: 'not_found', barcode: rawCode.trim() };
       }
 
+      if (matches.length > 1) {
+        return {
+          status: 'duplicate_product',
+          barcode: rawCode.trim(),
+          duplicateNames: matches.map((m) => m.name),
+        };
+      }
+
+      const matched = matches[0];
       const displayCode =
         matched.barcode ||
         canonicalBarcodeMap.get(matched.id)?.value ||
@@ -549,6 +558,18 @@ export const SalesPosView: React.FC<SalesPosViewProps> = ({
         return {
           status: 'max_stock',
           productName: matched.name,
+          cartQty: existing.quantity,
+          sellPrice: matched.sellPrice,
+          unit: matched.unit,
+          barcode: displayCode,
+        };
+      }
+
+      if (existing && !allowDuplicateIncrement) {
+        return {
+          status: 'duplicate_in_cart',
+          productName: matched.name,
+          cartQty: existing.quantity,
           sellPrice: matched.sellPrice,
           unit: matched.unit,
           barcode: displayCode,
@@ -559,6 +580,7 @@ export const SalesPosView: React.FC<SalesPosViewProps> = ({
       return {
         status: 'added',
         productName: matched.name,
+        cartQty: (existing?.quantity || 0) + 1,
         sellPrice: matched.sellPrice,
         unit: matched.unit,
         barcode: displayCode,

@@ -6,13 +6,16 @@ import {
   DecodeHintType,
 } from '@zxing/library';
 import {
+  AlertOctagon,
   AlertTriangle,
   Camera,
   CameraOff,
   CheckCircle2,
+  Clock,
   Flashlight,
   FlashlightOff,
   Keyboard,
+  Plus,
   RefreshCw,
   ScanBarcode,
   ShoppingCart,
@@ -26,10 +29,20 @@ import {
   toBengaliDigits,
 } from '../types/dokan';
 
+const POST_SCAN_DELAY_MS = 2500; // ~2.5s pause after detecting a barcode to avoid wrong additions
+
 export interface ScanResultFeedback {
-  status: 'added' | 'out_of_stock' | 'max_stock' | 'not_found';
+  status:
+    | 'added'
+    | 'duplicate_in_cart'
+    | 'duplicate_product'
+    | 'out_of_stock'
+    | 'max_stock'
+    | 'not_found';
   barcode: string;
   productName?: string;
+  duplicateNames?: string[];
+  cartQty?: number;
   sellPrice?: number;
   unit?: string;
 }
@@ -44,33 +57,98 @@ interface CameraBarcodeScannerModalProps {
   language: AppLanguage;
   cartCount: number;
   cartTotal: number;
-  onScanCode: (code: string) => ScanResultFeedback;
+  onScanCode: (
+    code: string,
+    allowDuplicateIncrement?: boolean
+  ) => ScanResultFeedback;
   onClose: () => void;
   onOpenCart?: () => void;
 }
 
-function playScannerBeep(success: boolean, muted: boolean): void {
-  if (muted) return;
+function getOrCreateAudioContext(
+  ctxRef: React.MutableRefObject<AudioContext | null>
+): AudioContext | null {
   try {
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext })
         .webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    if (!AudioCtx) return null;
+    if (!ctxRef.current || ctxRef.current.state === 'closed') {
+      ctxRef.current = new AudioCtx();
+    }
+    if (ctxRef.current.state === 'suspended') {
+      void ctxRef.current.resume().catch(() => {});
+    }
+    return ctxRef.current;
+  } catch {
+    return null;
+  }
+}
+
+function playScannerBeep(
+  kind: 'success' | 'duplicate' | 'error',
+  muted: boolean,
+  ctxRef: React.MutableRefObject<AudioContext | null>
+): void {
+  if (muted) return;
+  try {
+    const ctx = getOrCreateAudioContext(ctxRef);
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+
+    if (kind === 'success') {
+      // Strong, crisp POS laser-scanner beep (2200Hz square wave, high clarity)
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(2200, now);
+      osc.frequency.setValueAtTime(2480, now + 0.08);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.45, now + 0.012);
+      gain.gain.setValueAtTime(0.45, now + 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.25);
+      return;
+    }
+
+    if (kind === 'duplicate') {
+      // Strong unmistakable double warning buzz for duplicate barcode
+      const playBurst = (offset: number, freq: number, dur: number) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, now + offset);
+        gain.gain.setValueAtTime(0.001, now + offset);
+        gain.gain.linearRampToValueAtTime(0.42, now + offset + 0.01);
+        gain.gain.setValueAtTime(0.42, now + offset + dur - 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + dur + 0.01);
+      };
+      playBurst(0, 520, 0.13);
+      playBurst(0.17, 360, 0.18);
+      return;
+    }
+
+    // Error / Not found low alert tone
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = success ? 'sine' : 'triangle';
-    osc.frequency.setValueAtTime(success ? 1040 : 280, ctx.currentTime);
-    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (success ? 0.11 : 0.22));
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(290, now);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.35, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
     osc.connect(gain);
     gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + (success ? 0.12 : 0.23));
-    window.setTimeout(() => {
-      void ctx.close().catch(() => {});
-    }, 320);
+    osc.start(now);
+    osc.stop(now + 0.25);
   } catch {
     // Audio feedback is optional
   }
@@ -92,11 +170,14 @@ export const CameraBarcodeScannerModal: React.FC<
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const readerRef = useRef<BrowserMultiFormatReader | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
   const onScanCodeRef = useRef(onScanCode);
   onScanCodeRef.current = onScanCode;
 
-  const lastScanRef = useRef<{ code: string; at: number }>({
+  const cooldownUntilRef = useRef<number>(0);
+  const pendingReadRef = useRef<{ code: string; count: number; at: number }>({
     code: '',
+    count: 0,
     at: 0,
   });
 
@@ -114,12 +195,36 @@ export const CameraBarcodeScannerModal: React.FC<
   isMutedRef.current = isMuted;
 
   const [sessionScanCount, setSessionScanCount] = useState<number>(0);
+  const [cooldownRemainingMs, setCooldownRemainingMs] = useState<number>(0);
   const [lastFeedback, setLastFeedback] = useState<ScanResultFeedback | null>(
     null
   );
   const [recentScans, setRecentScans] = useState<RecentScanEntry[]>([]);
   const [manualCode, setManualCode] = useState<string>('');
   const [restartToken, setRestartToken] = useState<number>(0);
+
+  // Unlock AudioContext as soon as modal opens
+  useEffect(() => {
+    if (isOpen) {
+      getOrCreateAudioContext(audioCtxRef);
+      cooldownUntilRef.current = 0;
+      pendingReadRef.current = { code: '', count: 0, at: 0 };
+      setCooldownRemainingMs(0);
+    }
+  }, [isOpen]);
+
+  // Smoothly tick the ~2.5s post-detection cooldown progress bar
+  useEffect(() => {
+    if (!isOpen || cooldownRemainingMs <= 0) return;
+    const timer = window.setInterval(() => {
+      const rem = Math.max(0, cooldownUntilRef.current - Date.now());
+      setCooldownRemainingMs(rem);
+      if (rem <= 0) {
+        window.clearInterval(timer);
+      }
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [isOpen, cooldownRemainingMs]);
 
   const stopCameraResources = useCallback(() => {
     try {
@@ -160,51 +265,96 @@ export const CameraBarcodeScannerModal: React.FC<
     onClose();
   }, [stopCameraResources, onClose]);
 
-  const processScannedText = useCallback((rawText: string) => {
-    const cleaned = (rawText || '').trim();
-    if (!cleaned) return;
+  const processScannedText = useCallback(
+    (
+      rawText: string,
+      options?: { bypassCooldown?: boolean; allowDuplicateIncrement?: boolean }
+    ) => {
+      const cleaned = (rawText || '').trim();
+      if (!cleaned) return;
 
-    const now = Date.now();
-    // Prevent accidental multi-add of the exact same sticker while holding in frame
-    if (
-      lastScanRef.current.code === cleaned.toLowerCase() &&
-      now - lastScanRef.current.at < 1650
-    ) {
-      return;
-    }
-
-    lastScanRef.current = { code: cleaned.toLowerCase(), at: now };
-    const result = onScanCodeRef.current(cleaned);
-    setLastFeedback(result);
-
-    const isSuccess = result.status === 'added';
-    playScannerBeep(isSuccess, isMutedRef.current);
-
-    if (isSuccess && typeof navigator !== 'undefined' && navigator.vibrate) {
-      try {
-        navigator.vibrate(45);
-      } catch {
-        // ignore
+      const now = Date.now();
+      if (!options?.bypassCooldown) {
+        if (now < cooldownUntilRef.current) {
+          return;
+        }
+        // Require 2 steady camera reads within 1.5s to prevent blurred/panning wrong barcode additions
+        const normalized = cleaned.toLowerCase();
+        const prev = pendingReadRef.current;
+        if (prev.code === normalized && now - prev.at <= 1500) {
+          pendingReadRef.current = {
+            code: normalized,
+            count: prev.count + 1,
+            at: now,
+          };
+        } else {
+          pendingReadRef.current = { code: normalized, count: 1, at: now };
+          return;
+        }
+        if (pendingReadRef.current.count < 2) {
+          return;
+        }
       }
-    }
 
-    if (isSuccess) {
-      setSessionScanCount((c) => c + 1);
-    }
+      // Take ~2.5 seconds after detecting any barcode to prevent wrong/accidental additions
+      pendingReadRef.current = { code: '', count: 0, at: 0 };
+      cooldownUntilRef.current = now + POST_SCAN_DELAY_MS;
+      setCooldownRemainingMs(POST_SCAN_DELAY_MS);
 
-    setRecentScans((prev) => [
-      {
-        ...result,
-        id: now + Math.random(),
-        timeStr: new Date().toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        }),
-      },
-      ...prev.slice(0, 3),
-    ]);
-  }, []);
+      const result = onScanCodeRef.current(
+        cleaned,
+        Boolean(options?.allowDuplicateIncrement)
+      );
+      setLastFeedback(result);
+
+      if (result.status === 'added') {
+        playScannerBeep('success', isMutedRef.current, audioCtxRef);
+        setSessionScanCount((c) => c + 1);
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+          try {
+            navigator.vibrate(65);
+          } catch {
+            // ignore
+          }
+        }
+      } else if (
+        result.status === 'duplicate_in_cart' ||
+        result.status === 'duplicate_product'
+      ) {
+        playScannerBeep('duplicate', isMutedRef.current, audioCtxRef);
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+          try {
+            navigator.vibrate([90, 50, 90]);
+          } catch {
+            // ignore
+          }
+        }
+      } else {
+        playScannerBeep('error', isMutedRef.current, audioCtxRef);
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+          try {
+            navigator.vibrate(110);
+          } catch {
+            // ignore
+          }
+        }
+      }
+
+      setRecentScans((prev) => [
+        {
+          ...result,
+          id: now + Math.random(),
+          timeStr: new Date().toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          }),
+        },
+        ...prev.slice(0, 3),
+      ]);
+    },
+    []
+  );
 
   useEffect(() => {
     if (!isOpen) {
@@ -374,12 +524,19 @@ export const CameraBarcodeScannerModal: React.FC<
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualCode.trim()) return;
-    lastScanRef.current = { code: '', at: 0 };
-    processScannedText(manualCode);
+    getOrCreateAudioContext(audioCtxRef);
+    processScannedText(manualCode, { bypassCooldown: true });
     setManualCode('');
   };
 
   if (!isOpen) return null;
+
+  const isCooldownActive = cooldownRemainingMs > 0;
+  const cooldownSecondsDisplay = (cooldownRemainingMs / 1000).toFixed(1);
+  const cooldownPercent = Math.min(
+    100,
+    Math.max(0, (cooldownRemainingMs / POST_SCAN_DELAY_MS) * 100)
+  );
 
   return createPortal(
     <div
@@ -387,6 +544,7 @@ export const CameraBarcodeScannerModal: React.FC<
       role="dialog"
       aria-modal="true"
       aria-label={isBengali ? 'বারকোড ক্যামেরা স্ক্যানার' : 'Barcode Camera Scanner'}
+      onPointerDownCapture={() => getOrCreateAudioContext(audioCtxRef)}
     >
       <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border border-[#CBEAD9] dark:border-slate-700 shadow-2xl overflow-hidden flex flex-col max-h-[94dvh]">
         {/* Modal Header */}
@@ -430,20 +588,66 @@ export const CameraBarcodeScannerModal: React.FC<
           {/* Scan Reticle Guide */}
           {cameraState === 'active' && (
             <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-6">
-              <div className="w-full max-w-[290px] h-[136px] relative rounded-2xl border-2 border-emerald-400/80 shadow-[0_0_0_9999px_rgba(2,6,23,0.42)]">
+              <div
+                className={`w-full max-w-[290px] h-[136px] relative rounded-2xl border-2 shadow-[0_0_0_9999px_rgba(2,6,23,0.42)] transition-colors ${
+                  isCooldownActive
+                    ? 'border-amber-400/90'
+                    : 'border-emerald-400/80'
+                }`}
+              >
                 {/* Corner ticks */}
-                <span className="absolute -top-0.5 -left-0.5 w-5 h-5 border-t-4 border-l-4 border-[#34D399] rounded-tl-lg" />
-                <span className="absolute -top-0.5 -right-0.5 w-5 h-5 border-t-4 border-r-4 border-[#34D399] rounded-tr-lg" />
-                <span className="absolute -bottom-0.5 -left-0.5 w-5 h-5 border-b-4 border-l-4 border-[#34D399] rounded-bl-lg" />
-                <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 border-b-4 border-r-4 border-[#34D399] rounded-br-lg" />
+                <span
+                  className={`absolute -top-0.5 -left-0.5 w-5 h-5 border-t-4 border-l-4 rounded-tl-lg ${
+                    isCooldownActive ? 'border-amber-400' : 'border-[#34D399]'
+                  }`}
+                />
+                <span
+                  className={`absolute -top-0.5 -right-0.5 w-5 h-5 border-t-4 border-r-4 rounded-tr-lg ${
+                    isCooldownActive ? 'border-amber-400' : 'border-[#34D399]'
+                  }`}
+                />
+                <span
+                  className={`absolute -bottom-0.5 -left-0.5 w-5 h-5 border-b-4 border-l-4 rounded-bl-lg ${
+                    isCooldownActive ? 'border-amber-400' : 'border-[#34D399]'
+                  }`}
+                />
+                <span
+                  className={`absolute -bottom-0.5 -right-0.5 w-5 h-5 border-b-4 border-r-4 rounded-br-lg ${
+                    isCooldownActive ? 'border-amber-400' : 'border-[#34D399]'
+                  }`}
+                />
                 {/* Scanning laser line */}
-                <div className="absolute inset-x-3 top-1/2 -translate-y-1/2 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_10px_#34D399] animate-pulse" />
+                {!isCooldownActive && (
+                  <div className="absolute inset-x-3 top-1/2 -translate-y-1/2 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_10px_#34D399] animate-pulse" />
+                )}
               </div>
-              <span className="mt-3 px-2.5 py-0.5 rounded-full bg-slate-950/75 text-white text-[10.5px] font-bold tracking-wide">
-                {isBengali
-                  ? 'বারকোডটি ফ্রেমের ভেতর ধরুন'
-                  : 'Align barcode inside the frame'}
-              </span>
+
+              {isCooldownActive ? (
+                <div className="mt-3 px-3 py-1 rounded-full bg-amber-500 text-slate-950 text-[11px] font-black inline-flex items-center gap-1.5 shadow-md">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>
+                    {isBengali
+                      ? `পরবর্তী স্ক্যানের জন্য অপেক্ষা (${toBengaliDigits(cooldownSecondsDisplay, language)} সে.)`
+                      : `Hold on... next scan ready in ${cooldownSecondsDisplay}s`}
+                  </span>
+                </div>
+              ) : (
+                <span className="mt-3 px-2.5 py-0.5 rounded-full bg-slate-950/75 text-white text-[10.5px] font-bold tracking-wide">
+                  {isBengali
+                    ? 'বারকোডটি ফ্রেমের ভেতর ধরুন'
+                    : 'Align barcode inside the frame'}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Post-Detection 2.5s Cooldown Progress Strip at Bottom of Viewfinder */}
+          {cameraState === 'active' && isCooldownActive && (
+            <div className="absolute bottom-0 inset-x-0 h-1.5 bg-slate-900/80">
+              <div
+                className="h-full bg-amber-400 transition-all duration-100"
+                style={{ width: `${cooldownPercent}%` }}
+              />
             </div>
           )}
 
@@ -453,7 +657,9 @@ export const CameraBarcodeScannerModal: React.FC<
               <span
                 className={`w-2 h-2 rounded-full ${
                   cameraState === 'active'
-                    ? 'bg-emerald-400 animate-pulse'
+                    ? isCooldownActive
+                      ? 'bg-amber-400'
+                      : 'bg-emerald-400 animate-pulse'
                     : cameraState === 'starting'
                     ? 'bg-amber-400 animate-pulse'
                     : 'bg-red-500'
@@ -546,42 +752,103 @@ export const CameraBarcodeScannerModal: React.FC<
         <div className="p-3.5 space-y-2.5 overflow-y-auto">
           {/* Last Scan Feedback Banner */}
           {lastFeedback ? (
-            <div
-              className={`rounded-xl px-3 py-2 border flex items-center justify-between gap-2 ${
-                lastFeedback.status === 'added'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/50 border-[#00965E]/40 text-emerald-900 dark:text-emerald-100'
-                  : lastFeedback.status === 'out_of_stock' ||
-                    lastFeedback.status === 'max_stock'
-                  ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'
-                  : 'bg-red-50 dark:bg-red-950/40 border-red-300 dark:border-red-800 text-red-800 dark:text-red-200'
-              }`}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                {lastFeedback.status === 'added' ? (
-                  <CheckCircle2 className="w-4 h-4 text-[#00965E] shrink-0" />
-                ) : (
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                )}
+            lastFeedback.status === 'duplicate_in_cart' ? (
+              <div className="rounded-xl px-3 py-2.5 border-2 border-amber-500 bg-amber-50 dark:bg-amber-950/70 text-amber-950 dark:text-amber-100 shadow-sm space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <AlertOctagon className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-black uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                        {isBengali
+                          ? 'ডুপ্লিকেট বারকোড! এই পণ্য ইতিমধ্যেই কার্টে আছে'
+                          : 'DUPLICATE BARCODE! Already Added to Cart'}
+                      </p>
+                      <p className="text-xs font-extrabold truncate mt-0.5">
+                        {lastFeedback.productName || ''}{' '}
+                        <span className="font-mono text-[11px] opacity-80">
+                          ({lastFeedback.barcode})
+                        </span>
+                      </p>
+                      <p className="text-[11px] font-semibold opacity-90">
+                        {isBengali
+                          ? `কার্টে বর্তমান পরিমাণ: ${toBengaliDigits(lastFeedback.cartQty || 1, language)} ${lastFeedback.unit || 'pcs'} • ভুল যোগ এড়াতে স্বয়ংক্রিয়ভাবে যোগ হয়নি।`
+                          : `Current Qty in Cart: ${lastFeedback.cartQty || 1} ${lastFeedback.unit || 'pcs'} • Skipped to prevent accidental duplicate.`}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    processScannedText(lastFeedback.barcode, {
+                      bypassCooldown: true,
+                      allowDuplicateIncrement: true,
+                    });
+                  }}
+                  className="w-full py-1.5 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>
+                    {isBengali
+                      ? 'তবুও +১ পরিমাণ বাড়ান'
+                      : 'Add +1 Qty Anyway'}
+                  </span>
+                </button>
+              </div>
+            ) : lastFeedback.status === 'duplicate_product' ? (
+              <div className="rounded-xl px-3 py-2.5 border-2 border-red-500 bg-red-50 dark:bg-red-950/70 text-red-950 dark:text-red-100 shadow-sm flex items-start gap-2">
+                <AlertOctagon className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold truncate">
-                    {lastFeedback.status === 'added'
-                      ? `${isBengali ? '+১ যোগ হয়েছে:' : '+1 Added:'} ${lastFeedback.productName || ''}`
-                      : lastFeedback.status === 'out_of_stock'
-                      ? `${lastFeedback.productName || ''} — ${isBengali ? 'স্টক শেষ!' : 'Out of stock!'}`
-                      : lastFeedback.status === 'max_stock'
-                      ? `${lastFeedback.productName || ''} — ${isBengali ? 'সর্বোচ্চ স্টক কার্টে যোগ হয়েছে' : 'Max available stock in cart'}`
-                      : `${isBengali ? 'পণ্য পাওয়া যায়নি:' : 'Product not found:'} ${lastFeedback.barcode}`}
+                  <p className="text-xs font-black uppercase tracking-wide text-red-700 dark:text-red-300">
+                    {isBengali
+                      ? `সতর্কতা! ডুপ্লিকেট বারকোড (${lastFeedback.barcode})`
+                      : `DUPLICATE BARCODE ALERT (${lastFeedback.barcode})`}
                   </p>
-                  <p className="text-[10.5px] font-mono opacity-80 truncate">
-                    {lastFeedback.barcode}
-                    {lastFeedback.status === 'added' &&
-                    typeof lastFeedback.sellPrice === 'number'
-                      ? ` • ৳${toBengaliDigits(formatMoney(lastFeedback.sellPrice), language)}/${lastFeedback.unit || 'pcs'}`
-                      : ''}
+                  <p className="text-[11px] font-bold leading-snug mt-0.5">
+                    {isBengali
+                      ? `এই বারকোডটি একাধিক পণ্যে দেওয়া আছে: ${(lastFeedback.duplicateNames || []).join(', ')}। ভুল পণ্য যোগ এড়াতে কার্টে নেওয়া হয়নি।`
+                      : `This barcode is assigned to multiple products: ${(lastFeedback.duplicateNames || []).join(', ')}. Please assign unique barcodes to avoid wrong sales.`}
                   </p>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div
+                className={`rounded-xl px-3 py-2 border flex items-center justify-between gap-2 ${
+                  lastFeedback.status === 'added'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-[#00965E]/50 text-emerald-900 dark:text-emerald-100'
+                    : lastFeedback.status === 'out_of_stock' ||
+                      lastFeedback.status === 'max_stock'
+                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                    : 'bg-red-50 dark:bg-red-950/40 border-red-300 dark:border-red-800 text-red-800 dark:text-red-200'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  {lastFeedback.status === 'added' ? (
+                    <CheckCircle2 className="w-4 h-4 text-[#00965E] shrink-0" />
+                  ) : (
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold truncate">
+                      {lastFeedback.status === 'added'
+                        ? `${isBengali ? '+১ যোগ হয়েছে:' : '+1 Added:'} ${lastFeedback.productName || ''}`
+                        : lastFeedback.status === 'out_of_stock'
+                        ? `${lastFeedback.productName || ''} — ${isBengali ? 'স্টক শেষ!' : 'Out of stock!'}`
+                        : lastFeedback.status === 'max_stock'
+                        ? `${lastFeedback.productName || ''} — ${isBengali ? 'সর্বোচ্চ স্টক কার্টে যোগ হয়েছে' : 'Max available stock in cart'}`
+                        : `${isBengali ? 'পণ্য পাওয়া যায়নি:' : 'Product not found:'} ${lastFeedback.barcode}`}
+                    </p>
+                    <p className="text-[10.5px] font-mono opacity-80 truncate">
+                      {lastFeedback.barcode}
+                      {lastFeedback.status === 'added' &&
+                      typeof lastFeedback.sellPrice === 'number'
+                        ? ` • ৳${toBengaliDigits(formatMoney(lastFeedback.sellPrice), language)}/${lastFeedback.unit || 'pcs'}`
+                        : ''}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )
           ) : (
             <div className="rounded-xl px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[11.5px] font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-2">
               <ScanBarcode className="w-4 h-4 text-[#00965E] shrink-0" />
@@ -602,12 +869,13 @@ export const CameraBarcodeScannerModal: React.FC<
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
                     entry.status === 'added'
                       ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                      : entry.status === 'duplicate_in_cart' ||
+                        entry.status === 'duplicate_product'
+                      ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200'
                       : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                   }`}
                 >
-                  <span>
-                    {entry.productName || entry.barcode}
-                  </span>
+                  <span>{entry.productName || entry.barcode}</span>
                   <span className="opacity-65">({entry.timeStr})</span>
                 </span>
               ))}
