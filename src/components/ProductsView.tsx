@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Search,
   Plus,
@@ -659,12 +660,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     ? products.find((p) => p.id === selectedProduct.id) || selectedProduct
     : null;
 
-  if (activeDetailProduct) {
+  const lowCount = products.filter(
+    (p) => p.stock > 0 && p.stock <= p.lowStockThreshold
+  ).length;
+  const outCount = products.filter((p) => p.stock <= 0).length;
+
+  const renderDetailView = (activeDetailProduct: Product) => {
     const activeSlNumber = productSerialNumberMap[activeDetailProduct.id] || 1;
     const profitPerUnit = getProfitMarginPerUnit(activeDetailProduct);
-    const marginPercent = Math.round(
-      getProfitMarginPercent(activeDetailProduct)
-    );
+    const marginPercent = Math.round(getProfitMarginPercent(activeDetailProduct));
     const productStockCostVal =
       Math.max(0, activeDetailProduct.stock) *
       Math.max(0, activeDetailProduct.buyPrice);
@@ -908,15 +912,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         </div>
       </div>
     );
-  }
-
-  const lowCount = products.filter(
-    (p) => p.stock > 0 && p.stock <= p.lowStockThreshold
-  ).length;
-  const outCount = products.filter((p) => p.stock <= 0).length;
+  };
 
   return (
-    <div className="max-w-4xl lg:max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 pt-3 pb-8 space-y-2">
+    <>
+      {activeDetailProduct ? (
+        renderDetailView(activeDetailProduct)
+      ) : (
+        <div className="max-w-4xl lg:max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 pt-3 pb-8 space-y-2">
       {/* Decorated Products Menu Top Summary Card */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl border-[1.5px] border-[#A7F3D0] dark:border-slate-700 shadow-xs overflow-hidden">
         {/* Top Title Banner with Emerald Accent Gradient */}
@@ -1300,11 +1303,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           })}
         </div>
       )}
+        </div>
+      )}
 
       {/* Quick Stock Adjust Modal (accessible from product list or product detail) */}
-      {showAdjustModal && (adjustTargetProduct || activeDetailProduct) && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 dark:border-slate-700">
+      {typeof document !== 'undefined' &&
+        showAdjustModal &&
+        (adjustTargetProduct || activeDetailProduct) &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] h-[100dvh] w-screen bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+            <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 dark:border-slate-700">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
                 {isBengali ? 'স্টক সমন্বয়' : 'Adjust Stock'} —{' '}
@@ -1391,14 +1399,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Add / Edit Product Modal */}
-      {showProductModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 dark:border-slate-700 max-h-[90vh] overflow-y-auto">
+      {typeof document !== 'undefined' &&
+        showProductModal &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] h-[100dvh] w-screen bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+            <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 dark:border-slate-700 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
                 {editingProduct
@@ -1686,14 +1697,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* CATEGORY, UNIT & QUALITY EDIT + ADD MODAL */}
-      {showCatUnitModal && (isAdmin || catUnitTab === 'QUALITY') && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full p-5 shadow-xl border-[1.5px] border-[#CBEAD9] dark:border-slate-700 max-h-[88vh] flex flex-col">
+      {typeof document !== 'undefined' &&
+        showCatUnitModal &&
+        (isAdmin || catUnitTab === 'QUALITY') &&
+        createPortal(
+          <div className="fixed inset-0 z-[110] h-[100dvh] w-screen bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+            <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full p-5 shadow-xl border-[1.5px] border-[#CBEAD9] dark:border-slate-700 max-h-[88vh] flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-700">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-[#00965E]">
@@ -1912,49 +1927,53 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 {isBengali ? 'সম্পন্ন' : 'Done'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Delete Confirmation Modal */}
-      {confirmDeleteProduct && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 dark:border-slate-700 space-y-3">
-            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-              {isBengali ? 'পণ্য মুছবেন?' : 'Delete Product?'} —{' '}
-              {confirmDeleteProduct.name}
-            </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              {isBengali
-                ? 'এই পণ্যটি রিসাইকেল বিনে স্থানান্তরিত হবে এবং পরবর্তীতে পুনরুদ্ধার করা যাবে।'
-                : 'This product will be moved to the Recycle Bin and can be restored later.'}
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteProduct(null)}
-                className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
-              >
-                {isBengali ? 'বাতিল' : 'Cancel'}
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await onDeleteProduct(
-                    confirmDeleteProduct.id,
-                    confirmDeleteProduct.name
-                  );
-                  setConfirmDeleteProduct(null);
-                  setSelectedProduct(null);
-                }}
-                className="px-4 py-1.5 rounded-xl text-xs font-bold bg-red-600 text-white cursor-pointer"
-              >
-                {isBengali ? 'ডিলিট' : 'Delete'}
-              </button>
+      {typeof document !== 'undefined' &&
+        confirmDeleteProduct &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] h-[100dvh] w-screen bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+            <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 dark:border-slate-700 space-y-3">
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                {isBengali ? 'পণ্য মুছবেন?' : 'Delete Product?'} —{' '}
+                {confirmDeleteProduct.name}
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                {isBengali
+                  ? 'এই পণ্যটি রিসাইকেল বিনে স্থানান্তরিত হবে এবং পরবর্তীতে পুনরুদ্ধার করা যাবে।'
+                  : 'This product will be moved to the Recycle Bin and can be restored later.'}
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteProduct(null)}
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  {isBengali ? 'বাতিল' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onDeleteProduct(
+                      confirmDeleteProduct.id,
+                      confirmDeleteProduct.name
+                    );
+                    setConfirmDeleteProduct(null);
+                    setSelectedProduct(null);
+                  }}
+                  className="px-4 py-1.5 rounded-xl text-xs font-bold bg-red-600 text-white cursor-pointer"
+                >
+                  {isBengali ? 'ডিলিট' : 'Delete'}
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
-    </div>
+          </div>,
+          document.body
+        )}
+    </>
   );
 };
