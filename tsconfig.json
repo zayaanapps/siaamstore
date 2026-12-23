@@ -25,5 +25,5 @@
     "resolveJsonModule": true,
     "noEmit": true
   },
-  "exclude": ["dist", "app", "firestore.rules.test.ts"]
+  "exclude": ["dist", "dev-dist", "app", "android-webview", "firestore.rules.test.ts"]
 }
