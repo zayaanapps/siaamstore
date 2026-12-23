@@ -3,12 +3,14 @@ import {
   createUserWithEmailAndPassword,
   EmailAuthProvider,
   getAuth,
+  GoogleAuthProvider,
   inMemoryPersistence,
   linkWithCredential,
   onAuthStateChanged,
   reauthenticateWithCredential,
   sendPasswordResetEmail,
   setPersistence,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
@@ -164,8 +166,21 @@ class VaultAccessService {
   private listeningUid: string | null = null;
   private provisionedEmailsAttempted: Set<string> = new Set();
 
+  private isApkGoogleAuthBridgeMode(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+      return new URLSearchParams(window.location.search).get('apk_google_auth') === '1';
+    } catch {
+      return false;
+    }
+  }
+
   constructor() {
     this.ensureSeededDefaultAccounts();
+    if (this.isApkGoogleAuthBridgeMode()) {
+      this.isAuthReady = true;
+      return;
+    }
     this.observeFirebaseAuthAndSync();
   }
 
@@ -1023,9 +1038,9 @@ class VaultAccessService {
     return existing;
   }
 
-  async signInAdminWithGooglePopup(): Promise<VaultUserAccount> {
-    const cred = await signInWithPopup(auth, googleProvider);
-    const fbUser = cred.user;
+  private async finalizeGoogleFirebaseUser(
+    fbUser: FirebaseUser
+  ): Promise<VaultUserAccount> {
     const cleanEmail = (fbUser.email || '').trim().toLowerCase();
     if (!cleanEmail || (!fbUser.emailVerified && !this.hasGoogleProvider(fbUser))) {
       await firebaseSignOut(auth);
@@ -1079,6 +1094,30 @@ class VaultAccessService {
     this.setActiveSession(updatedAccount);
     void this.ensureCurrentUserHasPasswordLinkedAndUid(fbUser, updatedAccount);
     return updatedAccount;
+  }
+
+  async signInAdminWithGooglePopup(): Promise<VaultUserAccount> {
+    const cred = await signInWithPopup(auth, googleProvider);
+    return this.finalizeGoogleFirebaseUser(cred.user);
+  }
+
+  async signInAdminWithGoogleCredential(
+    idToken: string,
+    accessToken?: string
+  ): Promise<VaultUserAccount> {
+    const cleanIdToken = (idToken || '').trim();
+    const cleanAccessToken = (accessToken || '').trim();
+    if (!cleanIdToken && !cleanAccessToken) {
+      throw new Error(
+        'Google Sign-In failed: Missing authentication token from device account.'
+      );
+    }
+    const credential = GoogleAuthProvider.credential(
+      cleanIdToken || null,
+      cleanAccessToken || null
+    );
+    const cred = await signInWithCredential(auth, credential);
+    return this.finalizeGoogleFirebaseUser(cred.user);
   }
 
   verifyAdminForEmailReset(emailInput: string): VaultUserAccount {

@@ -7,6 +7,7 @@ import {
   RefreshCw,
   Smartphone,
   AlertCircle,
+  Bell,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -24,8 +25,11 @@ import {
 import {
   compareVersions,
   getInstalledApkVersion,
+  hasAndroidNotificationPermission,
   isInsideAndroidApk,
+  notifyAndroidApkUpdate,
   openExternalUrl,
+  requestAndroidNotificationPermission,
 } from '../utils/platform';
 
 interface AndroidAppUpdateModalProps {
@@ -49,6 +53,10 @@ export const AndroidAppUpdateModal: React.FC<AndroidAppUpdateModalProps> = ({
   const [release, setRelease] = useState<AndroidReleaseInfo | null>(null);
   const [errorCode, setErrorCode] = useState<string>('');
 
+  const [hasNotifPerm, setHasNotifPerm] = useState<boolean>(() =>
+    hasAndroidNotificationPermission()
+  );
+
   const runCheck = useCallback(async () => {
     if (!GITHUB_REPO) {
       if (DEFAULT_APK_DOWNLOAD_URL && !inApk) {
@@ -66,12 +74,29 @@ export const AndroidAppUpdateModal: React.FC<AndroidAppUpdateModalProps> = ({
       const info = await fetchLatestAndroidRelease();
       setRelease(info);
       setState('ready');
+      if (inApk && compareVersions(info.version, currentVersion) > 0) {
+        notifyAndroidApkUpdate(
+          isBengali
+            ? `নতুন আপডেট পাওয়া গেছে (v${info.version})`
+            : `Siaam Store Update Available (v${info.version})`,
+          isBengali
+            ? 'নতুন Android APK সংস্করণ ডাউনলোড করতে ট্যাপ করুন।'
+            : 'Tap to download and install the latest Android APK.',
+          info.apkDownloadUrl
+        );
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'UNKNOWN';
       setErrorCode(message);
       setState('error');
     }
-  }, [inApk]);
+  }, [inApk, currentVersion, isBengali]);
+
+  useEffect(() => {
+    if (isOpen && inApk) {
+      setHasNotifPerm(hasAndroidNotificationPermission());
+    }
+  }, [isOpen, inApk]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -267,6 +292,31 @@ export const AndroidAppUpdateModal: React.FC<AndroidAppUpdateModalProps> = ({
                     ? 'আপনার GitHub রিপোজিটরি সেট করতে VITE_GITHUB_REPO (যেমন: username/siaam-store) বা VITE_ANDROID_APK_URL যোগ করুন।'
                     : 'Add VITE_GITHUB_REPO (e.g. username/siaam-store) or VITE_ANDROID_APK_URL in your environment to enable direct APK download.'}
                 </p>
+              </div>
+            )}
+
+            {inApk && !hasNotifPerm && (
+              <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs text-amber-900 dark:text-amber-200 min-w-0">
+                  <Bell className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <span className="font-bold leading-snug">
+                    {isBengali
+                      ? 'আপডেট ও স্টক অ্যালার্ট পেতে নোটিফিকেশন চালু করুন'
+                      : 'Enable notifications for updates & stock alerts'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    requestAndroidNotificationPermission();
+                    setTimeout(() => {
+                      setHasNotifPerm(hasAndroidNotificationPermission());
+                    }, 800);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-extrabold shrink-0 cursor-pointer transition"
+                >
+                  {isBengali ? 'চালু করুন' : 'Allow'}
+                </button>
               </div>
             )}
 

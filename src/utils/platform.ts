@@ -2,11 +2,23 @@ interface SiaamStoreAndroidBridge {
   getAppVersionName?: () => string;
   getAppVersionCode?: () => number;
   openExternalUrl?: (url: string) => void;
+  hasNotificationPermission?: () => boolean;
+  requestNotificationPermission?: () => void;
+  showNotification?: (title: string, message: string, channel: string) => void;
+  showUpdateNotification?: (
+    title: string,
+    message: string,
+    downloadUrl: string
+  ) => void;
+  startGoogleSignIn?: () => boolean;
 }
 
 declare global {
   interface Window {
     SiaamStoreAndroid?: SiaamStoreAndroidBridge;
+    __siaamCompleteApkGoogleAuth?: (idToken: string, accessToken: string) => void;
+    __siaamCancelApkGoogleAuth?: (reason?: string) => void;
+    __siaamPendingApkGoogleAuth?: { idToken: string; accessToken: string } | null;
   }
 }
 
@@ -74,6 +86,68 @@ export function openExternalUrl(url: string): void {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+}
+
+export function hasNativeApkGoogleSignIn(): boolean {
+  if (typeof window === 'undefined' || !isInsideAndroidApk()) return false;
+  return typeof window.SiaamStoreAndroid?.startGoogleSignIn === 'function';
+}
+
+export function startNativeApkGoogleSignIn(): boolean {
+  if (typeof window === 'undefined' || !isInsideAndroidApk()) return false;
+  try {
+    return Boolean(window.SiaamStoreAndroid?.startGoogleSignIn?.());
+  } catch {
+    return false;
+  }
+}
+
+export function hasAndroidNotificationPermission(): boolean {
+  if (typeof window === 'undefined' || !isInsideAndroidApk()) return true;
+  try {
+    return window.SiaamStoreAndroid?.hasNotificationPermission?.() ?? true;
+  } catch {
+    return true;
+  }
+}
+
+export function requestAndroidNotificationPermission(): void {
+  if (typeof window === 'undefined' || !isInsideAndroidApk()) return;
+  try {
+    window.SiaamStoreAndroid?.requestNotificationPermission?.();
+  } catch {
+    // Ignore bridge errors
+  }
+}
+
+export function notifyAndroidApk(
+  title: string,
+  message: string,
+  channel: 'alerts' | 'updates' | 'downloads' = 'alerts'
+): void {
+  if (typeof window === 'undefined' || !isInsideAndroidApk()) return;
+  try {
+    window.SiaamStoreAndroid?.showNotification?.(title, message, channel);
+  } catch {
+    // Ignore bridge errors
+  }
+}
+
+export function notifyAndroidApkUpdate(
+  title: string,
+  message: string,
+  downloadUrl: string
+): void {
+  if (typeof window === 'undefined' || !isInsideAndroidApk()) return;
+  try {
+    window.SiaamStoreAndroid?.showUpdateNotification?.(
+      title,
+      message,
+      downloadUrl
+    );
+  } catch {
+    // Ignore bridge errors
+  }
 }
 
 /**

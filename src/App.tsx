@@ -16,6 +16,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthScreen } from './components/AuthScreen';
+import { ApkGoogleAuthBridge } from './components/ApkGoogleAuthBridge';
 import { StoreLoadingScreen } from './components/StoreLoadingScreen';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -39,11 +40,14 @@ import {
   VaultUserAccount,
   calculateDailyStats,
   formatMoney,
+  isProductLowStock,
+  toBengaliDigits,
 } from './types/dokan';
 import { stringsFor } from './i18n/strings';
 import { vaultAccessService } from './services/vaultAccessService';
 import { DokanRepository } from './services/dokanRepository';
 import { resolveCanonicalBarcodesForProducts } from './utils/barcodeGenerator';
+import { isInsideAndroidApk, notifyAndroidApk } from './utils/platform';
 
 export function DokanStoreMainApp() {
   const [currentAccount, setCurrentAccount] = useState<VaultUserAccount | null>(
@@ -228,6 +232,40 @@ export function DokanStoreMainApp() {
       unsubSettings();
     };
   }, [currentAccount?.email]);
+
+  // Notify once per session inside Android APK if products are at or below low-stock threshold
+  useEffect(() => {
+    if (!currentAccount || !isStoreDataReady || !isInsideAndroidApk()) return;
+    if (products.length === 0) return;
+    const sessionKey = `siaam_apk_low_stock_notified_${currentAccount.email}`;
+    try {
+      if (sessionStorage.getItem(sessionKey) === '1') return;
+      const lowItems = products.filter(isProductLowStock);
+      if (lowItems.length === 0) return;
+      sessionStorage.setItem(sessionKey, '1');
+
+      const previewNames = lowItems
+        .slice(0, 3)
+        .map((p) => `${p.name} (${p.stock} ${p.unit})`)
+        .join(', ');
+      const extra =
+        lowItems.length > 3
+          ? isBengali
+            ? ` এবং আরও ${toBengaliDigits(lowItems.length - 3, language)}টি`
+            : ` +${lowItems.length - 3} more`
+          : '';
+
+      notifyAndroidApk(
+        isBengali
+          ? `স্টক কম সতর্কতা (${toBengaliDigits(lowItems.length, language)}টি পণ্য)`
+          : `Low Stock Alert (${lowItems.length} item${lowItems.length > 1 ? 's' : ''})`,
+        `${previewNames}${extra}`,
+        'alerts'
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [currentAccount, isStoreDataReady, products, isBengali, language]);
 
   // Sync cloud store_settings (startingCashBalance, language, theme) across devices
   useEffect(() => {
@@ -418,6 +456,31 @@ export function DokanStoreMainApp() {
       newCustomerPhone,
       newCustomerAddress,
     });
+
+    if (isInsideAndroidApk()) {
+      const newlyLowStock = freshCartItems
+        .map((item) => ({
+          name: item.product.name,
+          unit: item.product.unit,
+          prevStock: item.product.stock,
+          nextStock: Math.max(0, item.product.stock - item.quantity),
+          threshold: item.product.lowStockThreshold,
+        }))
+        .filter((x) => x.prevStock > x.threshold && x.nextStock <= x.threshold);
+
+      if (newlyLowStock.length > 0) {
+        const listText = newlyLowStock
+          .slice(0, 3)
+          .map((x) => `${x.name} (${x.nextStock} ${x.unit})`)
+          .join(', ');
+        notifyAndroidApk(
+          isBengali ? 'স্টক কম সতর্কতা' : 'Low Stock Alert',
+          listText,
+          'alerts'
+        );
+      }
+    }
+
     handleClearCart();
     showToast(
       isBengali
@@ -1242,9 +1305,13 @@ export function DokanStoreMainApp() {
 }
 
 export default function App() {
+  const isApkGoogleAuthMode =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('apk_google_auth') === '1';
+
   return (
     <ErrorBoundary>
-      <DokanStoreMainApp />
+      {isApkGoogleAuthMode ? <ApkGoogleAuthBridge /> : <DokanStoreMainApp />}
     </ErrorBoundary>
   );
 }

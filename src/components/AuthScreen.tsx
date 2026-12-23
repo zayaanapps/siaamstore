@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Lock,
   Mail,
@@ -13,6 +13,11 @@ import {
 } from 'lucide-react';
 import { vaultAccessService } from '../services/vaultAccessService';
 import { PWAInstallButton } from './PWAInstallButton';
+import {
+  hasNativeApkGoogleSignIn,
+  isInsideAndroidApk,
+  startNativeApkGoogleSignIn,
+} from '../utils/platform';
 
 interface AuthScreenProps {
   onSuccess: () => void;
@@ -43,6 +48,56 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
   const [forgotError, setForgotError] = useState<string | null>(null);
   const [isResettingPassword, setIsResettingPassword] = useState(false);
 
+  const completeNativeGoogleSignIn = useCallback(
+    async (idToken: string, accessToken: string) => {
+      setErrorMessage(null);
+      setStatusBanner(null);
+      setIsLoading(true);
+      try {
+        await vaultAccessService.signInAdminWithGoogleCredential(
+          idToken,
+          accessToken
+        );
+        onSuccess();
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error ? err.message : 'Google Sign-In failed.'
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [onSuccess]
+  );
+
+  useEffect(() => {
+    window.__siaamCompleteApkGoogleAuth = (
+      idToken: string,
+      accessToken: string
+    ) => {
+      void completeNativeGoogleSignIn(idToken, accessToken);
+    };
+
+    window.__siaamCancelApkGoogleAuth = (reason?: string) => {
+      setIsLoading(false);
+      setStatusBanner(null);
+      if (reason) {
+        setErrorMessage(reason);
+      }
+    };
+
+    const pending = window.__siaamPendingApkGoogleAuth;
+    if (pending && (pending.idToken || pending.accessToken)) {
+      window.__siaamPendingApkGoogleAuth = null;
+      void completeNativeGoogleSignIn(pending.idToken, pending.accessToken);
+    }
+
+    return () => {
+      delete window.__siaamCompleteApkGoogleAuth;
+      delete window.__siaamCancelApkGoogleAuth;
+    };
+  }, [completeNativeGoogleSignIn]);
+
   const handleUnlockVault = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
@@ -65,12 +120,34 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
   const handleGoogleAdminSignIn = async () => {
     setErrorMessage(null);
     setStatusBanner(null);
+
+    if (hasNativeApkGoogleSignIn()) {
+      setIsLoading(true);
+      setStatusBanner(
+        'Opening Chrome to select your signed-in device Google account...'
+      );
+      const launched = startNativeApkGoogleSignIn();
+      if (launched) {
+        return;
+      }
+      setStatusBanner(null);
+      setIsLoading(false);
+    }
+
     setIsLoading(true);
     try {
       await vaultAccessService.signInAdminWithGooglePopup();
       onSuccess();
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Google Sign-In failed.');
+      const msg =
+        err instanceof Error ? err.message : 'Google Sign-In failed.';
+      if (isInsideAndroidApk() && !hasNativeApkGoogleSignIn()) {
+        setErrorMessage(
+          'Please update your Siaam Store APK to the latest version to select device Google accounts directly, or sign in with System Email & Vault Password above.'
+        );
+      } else {
+        setErrorMessage(msg);
+      }
     } finally {
       setIsLoading(false);
     }
