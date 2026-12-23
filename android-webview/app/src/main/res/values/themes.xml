@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.SiaamStoreWebView" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:statusBarColor">@color/brand_dark</item>
+        <item name="android:navigationBarColor">@color/brand_dark</item>
+        <item name="android:windowBackground">@color/brand_bg</item>
+    </style>
+</resources>

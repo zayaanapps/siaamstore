@@ -83,6 +83,10 @@ export interface DokanTranslations {
   menuDeleteTransactionsSub: string;
   menuBlueprint: string;
   menuBlueprintSub: string;
+  menuAndroidApp: string;
+  menuAndroidAppSub: string;
+  menuCheckUpdate: string;
+  menuCheckUpdateSub: string;
 }
 
 export const APP_VERSION_NAME = '6.0.0';
@@ -172,6 +176,10 @@ export function stringsFor(language: AppLanguage): DokanTranslations {
       menuDeleteTransactionsSub: 'নির্দিষ্ট ফিল্টার অনুযায়ী লেনদেন, পণ্য, কাস্টমার মুছুন অথবা সব ডাটা রিসেট করুন',
       menuBlueprint: 'সিস্টেম কোড ও ফায়ারস্টোর স্কিমা',
       menuBlueprintSub: 'সব মডিউলের আর্কিটেকচার ও ক্লাউড ডাটাবেজ স্ট্রাকচার',
+      menuAndroidApp: 'অ্যান্ড্রয়েড অ্যাপ ডাউনলোড (APK)',
+      menuAndroidAppSub: 'GitHub Release থেকে সর্বশেষ WebView APK ডাউনলোড করুন',
+      menuCheckUpdate: 'আপডেট চেক করুন',
+      menuCheckUpdateSub: 'GitHub থেকে সর্বশেষ APK ভার্সন যাচাই করুন',
     };
   }
 
@@ -258,5 +266,9 @@ export function stringsFor(language: AppLanguage): DokanTranslations {
     menuDeleteTransactionsSub: 'Easily delete specific data by filter, bulk delete, or reset all data',
     menuBlueprint: 'System Architecture & Schema',
     menuBlueprintSub: 'View all modules code and Firestore schema',
+    menuAndroidApp: 'Download Android App (APK)',
+    menuAndroidAppSub: 'Get the latest WebView APK from GitHub Releases',
+    menuCheckUpdate: 'Check for Update',
+    menuCheckUpdateSub: 'Check latest APK version on GitHub Releases',
   };
 }

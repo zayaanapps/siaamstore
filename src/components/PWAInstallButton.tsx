@@ -12,15 +12,16 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   isBengali = false,
   variant = 'header',
 }) => {
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isIOS, isAndroid, isInApk, install } =
+    usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
-  // Already running as an installed Home Screen / standalone app
-  if (isInstalled) {
+  // Disabled on Android (uses WebView APK) or when already running standalone/APK
+  if (isInstalled || isAndroid || isInApk) {
     return null;
   }
 
-  // Chromium / Android / Desktop native install prompt
+  // Desktop Chromium native install prompt
   if (isInstallable) {
     if (variant === 'auth') {
       return (

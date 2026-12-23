@@ -1,4 +1,9 @@
 import { useEffect, useState } from 'react';
+import {
+  isAndroidDevice,
+  isInsideAndroidApk,
+  isIOSDevice,
+} from '../utils/platform';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -10,23 +15,31 @@ export function usePWAInstall() {
     useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
+  const [isInApk, setIsInApk] = useState(false);
 
   useEffect(() => {
+    const android = isAndroidDevice();
+    const inApk = isInsideAndroidApk();
+    setIsAndroid(android);
+    setIsInApk(inApk);
+
     const isStandalone =
+      inApk ||
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone ===
         true;
     setIsInstalled(isStandalone);
 
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    const isIPadOS =
-      window.navigator.platform === 'MacIntel' &&
-      window.navigator.maxTouchPoints > 1;
-    const isIOSDevice = /iphone|ipad|ipod/.test(userAgent) || isIPadOS;
-    setIsIOS(isIOSDevice);
+    setIsIOS(isIOSDevice());
 
     const handleBeforeInstallPrompt = (e: Event) => {
+      // No PWA install prompt on Android — users install the native WebView APK instead
       e.preventDefault();
+      if (android || inApk) {
+        setDeferredPrompt(null);
+        return;
+      }
       setDeferredPrompt(e as BeforeInstallPromptEvent);
     };
 
@@ -48,7 +61,7 @@ export function usePWAInstall() {
   }, []);
 
   const install = async () => {
-    if (!deferredPrompt) return false;
+    if (isAndroid || isInApk || !deferredPrompt) return false;
     await deferredPrompt.prompt();
     const { outcome } = await deferredPrompt.userChoice;
     if (outcome === 'accepted') {
@@ -60,9 +73,11 @@ export function usePWAInstall() {
   };
 
   return {
-    isInstallable: Boolean(deferredPrompt),
+    isInstallable: !isAndroid && !isInApk && Boolean(deferredPrompt),
     isInstalled,
     isIOS,
+    isAndroid,
+    isInApk,
     install,
   };
 }

@@ -24,6 +24,8 @@ import {
   Lock,
   ChevronRight,
   Barcode,
+  Download,
+  RefreshCw,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -62,6 +64,11 @@ import {
   StoreProfileModal,
   DeveloperProfileModal,
 } from './ProfileAboutModals';
+import { AndroidAppUpdateModal } from './AndroidAppUpdateModal';
+import {
+  getInstalledApkVersion,
+  isInsideAndroidApk,
+} from '../utils/platform';
 
 interface MoreManagementViewProps {
   stats: DailyStats;
@@ -195,8 +202,11 @@ export const MoreManagementView: React.FC<MoreManagementViewProps> = ({
   // Modals on Main Menu
   const [showStoreProfileModal, setShowStoreProfileModal] = useState(false);
   const [showDeveloperModal, setShowDeveloperModal] = useState(false);
+  const [showAndroidAppModal, setShowAndroidAppModal] = useState(false);
   const [showTerminateConfirm, setShowTerminateConfirm] = useState(false);
   const [adminRestrictedNotice, setAdminRestrictedNotice] = useState(false);
+  const isInAndroidApk = isInsideAndroidApk();
+  const installedApkVersion = getInstalledApkVersion();
 
   // Supplier -> Purchase quick handoff
   const [preselectedPurchaseSupplierId, setPreselectedPurchaseSupplierId] =
@@ -860,6 +870,30 @@ export const MoreManagementView: React.FC<MoreManagementViewProps> = ({
             subtitle={strings.menuAboutDevSub}
             onClick={() => setShowDeveloperModal(true)}
           />
+          <MenuRow
+            icon={
+              isInAndroidApk ? (
+                <RefreshCw className="w-5 h-5" />
+              ) : (
+                <Download className="w-5 h-5" />
+              )
+            }
+            title={
+              isInAndroidApk
+                ? strings.menuCheckUpdate
+                : strings.menuAndroidApp
+            }
+            subtitle={
+              isInAndroidApk
+                ? installedApkVersion
+                  ? isBengali
+                    ? `বর্তমান ভার্সন: v${toBengaliDigits(installedApkVersion, language)} · ${strings.menuCheckUpdateSub}`
+                    : `Installed: v${installedApkVersion} · ${strings.menuCheckUpdateSub}`
+                  : strings.menuCheckUpdateSub
+                : strings.menuAndroidAppSub
+            }
+            onClick={() => setShowAndroidAppModal(true)}
+          />
         </div>
       </div>
 
@@ -910,6 +944,13 @@ export const MoreManagementView: React.FC<MoreManagementViewProps> = ({
       <DeveloperProfileModal
         isOpen={showDeveloperModal}
         onClose={() => setShowDeveloperModal(false)}
+        language={language}
+      />
+
+      {/* Android APK Download / Check Update Modal */}
+      <AndroidAppUpdateModal
+        isOpen={showAndroidAppModal}
+        onClose={() => setShowAndroidAppModal(false)}
         language={language}
       />
 

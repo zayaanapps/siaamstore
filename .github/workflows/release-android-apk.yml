@@ -1,0 +1,148 @@
+name: Release Android WebView APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'android-webview/**'
+      - '.github/workflows/release-android-apk.yml'
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Version name (e.g. 6.0.0)'
+        required: false
+        type: string
+      version_code:
+        description: 'Android versionCode integer (e.g. 7)'
+        required: false
+        type: string
+      web_app_url:
+        description: 'Override live Web App URL loaded in WebView'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-webview
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Resolve version and signing config
+        id: meta
+        env:
+          INPUT_VERSION_NAME: ${{ github.event.inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ github.event.inputs.version_code }}
+          INPUT_WEB_APP_URL: ${{ github.event.inputs.web_app_url }}
+          REPO_WEB_APP_URL: ${{ vars.WEB_APP_URL }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$INPUT_VERSION_NAME" ]; then
+            VERSION_NAME="$INPUT_VERSION_NAME"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="6.0.0"
+          fi
+
+          if [ -n "$INPUT_VERSION_CODE" ]; then
+            VERSION_CODE="$INPUT_VERSION_CODE"
+          else
+            VERSION_CODE="$((10 + GITHUB_RUN_NUMBER))"
+          fi
+
+          TAG_NAME="v${VERSION_NAME}"
+          WEB_APP_URL="${INPUT_WEB_APP_URL:-${REPO_WEB_APP_URL:-https://siaamstore.pages.dev}}"
+
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "web_app_url=${WEB_APP_URL}" >> "$GITHUB_OUTPUT"
+
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > app/release-keystore.jks
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret found; generating temporary release signing key."
+            keytool -genkeypair -v \
+              -keystore app/release-keystore.jks \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias siaamstore \
+              -storepass siaamstore123 \
+              -keypass siaamstore123 \
+              -dname "CN=Siaam Store,O=Siaam Store,C=BD"
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build app-release.apk
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          HAS_KEYSTORE: ${{ steps.meta.outputs.has_keystore }}
+        run: |
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            SP="$KEYSTORE_PASSWORD"
+            KA="$KEY_ALIAS"
+            KP="$KEY_PASSWORD"
+          else
+            SP="siaamstore123"
+            KA="siaamstore"
+            KP="siaamstore123"
+          fi
+
+          gradle :app:assembleRelease \
+            -PappVersionName="${{ steps.meta.outputs.version_name }}" \
+            -PappVersionCode="${{ steps.meta.outputs.version_code }}" \
+            -PwebAppUrl="${{ steps.meta.outputs.web_app_url }}" \
+            -PkeystoreFile="release-keystore.jks" \
+            -PkeystorePassword="$SP" \
+            -PkeyAlias="$KA" \
+            -PkeyPassword="$KP" \
+            --no-daemon
+
+          cp app/build/outputs/apk/release/app-release.apk ../app-release.apk
+
+      - name: Upload GitHub Release with app-release.apk
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          name: Siaam Store Android v${{ steps.meta.outputs.version_name }}
+          body: |
+            Siaam Store Android WebView APK release (`v${{ steps.meta.outputs.version_name }}`).
+            - Direct download: `app-release.apk`
+            - Built automatically via GitHub Actions
+          draft: false
+          prerelease: false
+          make_latest: 'true'
+          files: app-release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
